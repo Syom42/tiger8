@@ -17,6 +17,7 @@ import plans       from './routes/plans.js';
 import weight      from './routes/weight.js';
 import supplements from './routes/supplements.js';
 import coach       from './routes/coach.js';
+import food        from './routes/food.js';
 
 export const app = new Hono<AppEnv>().basePath('/api');
 
@@ -35,6 +36,7 @@ app.route('/', plans);
 app.route('/', weight);
 app.route('/', supplements);
 app.route('/', coach);
+app.route('/', food);
 
 app.notFound((c) => c.json({ error: 'not found' }, 404));
 app.onError(onError);

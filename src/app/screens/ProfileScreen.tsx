@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { User, Edit3, Sun, Moon, Settings, Bell, Scale, WifiOff, Check, X, Loader2 } from "lucide-react";
-import { cn, Card, Btn, Badge, Toggle, Dialog } from "../components/ui";
+import { cn, Card, Btn, Badge, Toggle, Dialog, JournalTitle } from "../components/ui";
 import { type BootstrapData } from "../../lib/api";
 import { ProfileApiError, saveProfile } from "../../features/profile/api";
 
@@ -75,7 +75,7 @@ export function ProfileScreen({
 
   return (
     <div className="p-6 space-y-5 max-w-2xl">
-      <h1 className="text-2xl font-bold">פרופיל והגדרות</h1>
+      <JournalTitle section="היומן שלי / התאמה אישית" title="פרופיל והגדרות" folio="08" />
 
       {/* User card */}
       <Card className="p-5">

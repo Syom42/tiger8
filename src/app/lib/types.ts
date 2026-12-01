@@ -1,6 +1,6 @@
 export type Screen =
   | "dashboard" | "plans" | "workout" | "history"
-  | "records" | "bodyweight" | "supplements" | "profile" | "ai";
+  | "records" | "bodyweight" | "supplements" | "profile" | "ai" | "food";
 
 export type WorkoutSet = {
   weight: number;

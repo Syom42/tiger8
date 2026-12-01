@@ -1,0 +1,196 @@
+import { useEffect, useState } from "react";
+import { Camera, PencilLine, Utensils, Plus } from "lucide-react";
+import { Btn, Card, EmptyState, JournalTitle, SectionLabel } from "../components/ui";
+import { PlateCapture } from "../components/PlateCapture";
+import { PortionPicker } from "../components/PortionPicker";
+import { lookupFoods, loadMeals, removeMeal, saveMeal } from "../../features/food/api";
+import { localDay, splitMeal, suggestedFood } from "../../features/food/portions";
+import { mealInput, mealItem, nutritionTotal, portionNutrient, type FoodReference, type Meal, type MealItem } from "../../../shared/food";
+
+const field = "w-full min-w-0 min-h-11 rounded border border-border bg-input-background px-3 text-foreground";
+const fmt = (n: number, digits = 0) => n.toLocaleString("he-IL", { maximumFractionDigits: digits });
+const errorText = (e: unknown) => e instanceof Error && !(e instanceof TypeError) ? e.message : "לא ניתן להתחבר. בדוק את החיבור ונסה שוב.";
+type Line = {
+  key: string; original: string; query: string; grams: string; hint: string; matches: FoodReference[];
+  selected: FoodReference | null; manual: boolean; kcal: string; protein: string; searched: boolean;
+  displayName?: string;
+};
+const blank = (): Line => ({
+  key: crypto.randomUUID(), original: "", query: "", grams: "", hint: "", matches: [], selected: null,
+  manual: false, kcal: "", protein: "", searched: false,
+});
+function confirmed(line: Line): MealItem | null {
+  const ref = line.manual && line.kcal.trim() && line.protein.trim()
+    ? { name: line.original, kcal100: Number(line.kcal), protein100: Number(line.protein), fdcId: null }
+    : line.manual ? null : line.selected;
+  const parsed = mealItem.safeParse({ ...ref, displayName: line.manual ? undefined : line.displayName, grams: Number(line.grams) });
+  return parsed.success ? parsed.data : null;
+}
+function fromItem(item: MealItem): Line {
+  return { ...blank(), original: item.displayName ?? item.name, displayName: item.displayName, query: item.name, grams: String(item.grams), selected: item,
+    matches: item.fdcId === null ? [] : [item], manual: item.fdcId === null, kcal: String(item.kcal100), protein: String(item.protein100) };
+}
+
+function NutritionDetails({ items }: { items: MealItem[] }) {
+  if (!items.length) return null;
+  return <details className="text-sm"><summary className="cursor-pointer py-3 font-medium text-primary">מידע תזונתי נוסף</summary>
+    <dl className="divide-y divide-border">{([["carb100","פחמימות"], ["fat100","שומן"], ["fiber100","סיבים תזונתיים"]] as const).map(([field,label]) => {
+      const n = portionNutrient(items,field);
+      return <div key={field} className="flex items-center justify-between gap-3 py-2"><dt>{label}</dt><dd>{n === null ? "אין נתון מלא" : `${fmt(n,1)} גרם`}</dd></div>;
+    })}</dl></details>;
+}
+
+function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
+  date: string; meal: Meal | null; startPhoto: boolean; onSaved: (meal: Meal) => void; onCancel: () => void;
+}) {
+  const [id] = useState(() => meal?.id ?? crypto.randomUUID());
+  const [name, setName] = useState(meal?.name ?? "ארוחה");
+  const [text, setText] = useState("");
+  const [lines, setLines] = useState<Line[]>(() => meal?.items.map(fromItem) ?? []);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [photoMode, setPhotoMode] = useState(startPhoto);
+  const update = (key: string, patch: Partial<Line>) => setLines(old => old.map(l => l.key === key ? { ...l, ...patch } : l));
+  const items = lines.flatMap(l => { const item = confirmed(l); return item ? [item] : []; });
+  const totals = nutritionTotal(items);
+
+  async function search(rows: Line[]) {
+    const queries = [...new Set(rows.map(r => r.query.trim()))];
+    if (!queries.length) return;
+    setBusy(true); setMessage("");
+    try {
+      const found = await lookupFoods(queries);
+      setLines(old => old.map(line => {
+        if (!rows.some(r => r.key === line.key)) return line;
+        const matches = found.find(f => f.query === line.query.trim())?.foods ?? [];
+        return { ...line, matches, selected: suggestedFood(line.query, matches), searched: true };
+      }));
+    } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); }
+  }
+  async function describe() {
+    const portions = splitMeal(text);
+    if (!portions.length || portions.length > 20) { setMessage("יש להזין בין 1 ל־20 מרכיבים."); return; }
+    const next = portions.map(p => ({ ...blank(), ...p }));
+    setLines(next); setMessage("");
+    // Send only recognized dictionary terms automatically. Free text stays local
+    // unless the user explicitly searches the editable English ingredient field.
+    await search(next.filter(p => p.recognized).slice(0, 6));
+  }
+  async function submit() {
+    const input = mealInput.safeParse({ name, date, items });
+    if (!input.success || items.length !== lines.length) {
+      setMessage("יש לתת שם לארוחה ולאשר לכל מרכיב מקור וגרמים (עד 5,000)."); return;
+    }
+    setBusy(true); setMessage("");
+    try { onSaved(await saveMeal(id, input.data)); }
+    catch (e) { setMessage(errorText(e)); } finally { setBusy(false); }
+  }
+  return <Card className="p-4 space-y-4">
+    <p className="journal-kicker">{meal ? "רשומה קיימת" : lines.length ? "שלב 2 / בדיקה" : "שלב 1 / תיעוד"}</p>
+    <h2 className="font-bold text-lg">{meal ? "עריכת ארוחה" : lines.length ? "נבדוק מה נכנס לארוחה" : photoMode ? "ארוחה מצולמת" : "מה אכלת?"}</h2>
+    <fieldset disabled={busy} className="min-w-0 space-y-4">
+      {!lines.length && (photoMode ? <PlateCapture onText={() => setPhotoMode(false)} onConfirm={foods => {
+        const next = foods.map(f => ({ ...blank(), original:f.label, displayName:f.label, query:f.query }));
+        setPhotoMode(false); setLines(next);
+        void search(next);
+      }} /> : <div className="space-y-2">
+        <label className="block text-sm">תיאור הארוחה<textarea dir="auto" className={`${field} py-2`} rows={2} maxLength={1200} value={text} onChange={e => setText(e.target.value)} placeholder="למשל: אכלתי שתי ביצים קשות עם פרוסת לחם מלא" /></label>
+        <p className="text-xs text-muted-foreground">כתבו כמו שמספרים לחבר. לחיפוש נשלחים רק שמות מזון מזוהים, לא המשפט המלא.</p>
+        <Btn disabled={!text.trim()} onClick={() => void describe()}>הערכת ארוחה</Btn>
+        <Btn variant="ghost" onClick={() => setPhotoMode(true)}><Camera size={16}/>במקום להקליד, לצלם</Btn>
+      </div>)}
+      {lines.length > 0 && <p className="text-sm text-muted-foreground">בחרו את המזון המתאים והזינו כמה אכלתם. הכמות לא נקבעת מתמונה.</p>}
+      {lines.map((l, index) => <section key={l.key} className="border-t border-border pt-3 space-y-2">
+        <div className="flex items-center justify-between gap-2"><h3 className="font-semibold break-words min-w-0">{index + 1}. <bdi>{l.original || "מרכיב חדש"}</bdi></h3>
+          <Btn variant="ghost" aria-label={`הסר מרכיב ${index + 1}`} onClick={() => setLines(old => old.filter(x => x.key !== l.key))}>הסר</Btn></div>
+        {!l.manual ? <details open={!l.selected} className="space-y-2">
+          <summary className="cursor-pointer py-2 text-sm text-primary">{l.selected ? <>התאמה: <bdi>{l.selected.name}</bdi> · שינוי</> : "בחירת המזון ואופן ההכנה"}</summary>
+          <label className="block text-sm">שם מרכיב לחיפוש ב־USDA (באנגלית)
+            <input dir="auto" maxLength={100} className={field} value={l.query}
+              onChange={e => update(l.key, { query: e.target.value, original:e.target.value, displayName:undefined, selected: null, matches: [], searched: false })} /></label>
+          <Btn variant="outline" disabled={l.query.trim().length < 2 || l.query.trim().length > 100} onClick={() => void search([l])}>חפש מרכיב</Btn>
+          {l.matches.length > 0 && <label className="block text-sm">בדוק התאמה ושיטת הכנה
+            <select className={field} dir="ltr" value={l.selected?.fdcId ?? ""} onChange={e => update(l.key, { selected: l.matches.find(m => m.fdcId === Number(e.target.value)) ?? null })}>
+              <option value="">בחר מזון תואם (נא / מבושל / מטוגן)</option>
+              {l.matches.map(m => <option key={m.fdcId} value={m.fdcId!}>{m.name}</option>)}
+            </select></label>}
+          {l.selected && <small className="block text-muted-foreground">{fmt(l.selected.kcal100, 1)} קק״ל · {fmt(l.selected.protein100, 1)} ג׳ חלבון ל־100 גרם · USDA #{l.selected.fdcId}</small>}
+          {l.searched && !l.matches.length && <p role="status" className="text-sm">לא נמצאה התאמה עם נתוני אנרגיה וחלבון. נסה שם אחר או תווית.</p>}
+          <Btn variant="ghost" onClick={() => update(l.key, { manual: true })}>הזנה מתווית במקום חיפוש</Btn>
+        </details> : <>
+          <label className="block text-sm">שם המזון מהתווית<input dir="auto" className={field} maxLength={300} value={l.original} onChange={e => update(l.key, { original: e.target.value })} /></label>
+          <div className="grid grid-cols-2 gap-2">{(["kcal", "protein"] as const).map(k => <label key={k} className="text-sm">{k === "kcal" ? "קק״ל ל־100 גרם" : "חלבון (ג׳) ל־100 גרם"}
+            <input type="number" dir="ltr" step="any" min="0" max={k === "kcal" ? 1000 : 100} className={field} value={l[k]} onChange={e => update(l.key, {[k]:e.target.value})} /></label>)}</div>
+          <Btn variant="ghost" onClick={() => update(l.key, { manual: false, selected: null, matches: [], searched: false })}>מעבר לחיפוש ב־USDA</Btn>
+        </>}
+        <label className="block text-sm">משקל המנה (גרם)<input type="number" dir="ltr" step="any" min="0.01" max="5000" inputMode="decimal" className={field} value={l.grams} onChange={e => update(l.key, { grams: e.target.value, hint:"" })} /></label>
+        {!l.manual && l.selected?.fdcId && <PortionPicker key={l.selected.fdcId} id={l.selected.fdcId} onPick={(grams,hint) => update(l.key,{ grams:String(grams),hint })}/>}
+        <small className="text-muted-foreground">{l.grams && (Number(l.grams) <= 0 || Number(l.grams) > 5000) ? "יש להזין מנה גדולה מאפס ועד 5,000 גרם." : l.hint || (!l.grams ? "מה הכמות שאכלת? בלי משקל לא נחשב את המנה." : "")}</small>
+        {l.manual && (Number(l.kcal) > 1000 || Number(l.kcal) < 0 || Number(l.protein) > 100 || Number(l.protein) < 0) && <p className="text-sm text-destructive">בדוק את התווית: הטווח ל־100 גרם הוא 0–1,000 קק״ל ו־0–100 גרם חלבון.</p>}
+      </section>)}
+      {(!photoMode || !!lines.length) && <Btn variant="outline" disabled={lines.length >= 20} onClick={() => setLines(old => [...old, blank()])}><Plus size={16} />{lines.length ? "הוסף מרכיב או רוטב" : "הזנה ידנית"}</Btn>}
+      {lines.length > 0 && <label className="block text-sm">שם הארוחה<input className={field} value={name} maxLength={120} onChange={e => setName(e.target.value)} /></label>}
+      {lines.length > 0 && <div aria-live="polite" className="journal-margin-note"><strong>{items.length === lines.length ? "הערכה לארוחה" : `הערכה חלקית (${items.length}/${lines.length})`}</strong>{fmt(totals.kcal)} קק״ל · {fmt(totals.protein, 1)} ג׳ חלבון</div>}
+      {items.length > 0 && items.length === lines.length && <NutritionDetails items={items} />}
+      <div className="flex flex-wrap gap-2">{lines.length > 0 && <Btn disabled={lines.length !== items.length || !name.trim()} onClick={() => void submit()}>אשר ושמור ארוחה</Btn>}
+        <Btn variant="ghost" onClick={onCancel}>ביטול</Btn></div>
+    </fieldset>
+    {busy && <p role="status">מעבד…</p>}
+    {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
+  </Card>;
+}
+
+export function FoodScreen() {
+  const [date, setDate] = useState(() => localDay());
+  const [meals, setMeals] = useState<Meal[]>([]);
+  const [editor, setEditor] = useState<Meal | "new" | "photo" | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setMeals([]); setLoading(true); setLoadError("");
+    loadMeals(date, controller.signal).then(result => {
+      if (!controller.signal.aborted) setMeals(result);
+    }).catch(e => { if (!controller.signal.aborted) setLoadError(errorText(e)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [date, refresh]);
+  const totals = nutritionTotal(meals.flatMap(m => m.items));
+  async function erase(meal: Meal) {
+    if (!window.confirm(`למחוק את "${meal.name}" מהיומן?`)) return;
+    setDeleting(true); setNotice("");
+    try { await removeMeal(meal.id); setMeals(old => old.filter(m => m.id !== meal.id)); setNotice("הארוחה נמחקה."); }
+    catch (e) { setNotice(errorText(e)); } finally { setDeleting(false); }
+  }
+  return <div className="p-6 space-y-5 max-w-3xl">
+    <JournalTitle section="הרגלים / תזונה" title="יומן תזונה" note="מצלמים או מספרים מה אכלתם. בודקים כמויות ושומרים ביומן." />
+    <div className="journal-toolbar"><label className="text-sm">יום ביומן<input type="date" dir="ltr" className={field} value={date}
+      disabled={!!editor || deleting} onChange={e => { if (e.target.value) { setDate(e.target.value); setNotice(""); } }} /></label>
+      {!editor && <div className="flex flex-wrap gap-2">
+        <Btn disabled={deleting || loading} onClick={() => { setEditor("photo"); setNotice(""); }}><Camera size={17} />צילום הצלחת</Btn>
+        <Btn variant="outline" disabled={deleting || loading} onClick={() => { setEditor("new"); setNotice(""); }}><PencilLine size={17} />תיאור במילים</Btn>
+      </div>}</div>
+    {loading ? <p role="status">טוען יומן…</p> : loadError ? <div className="space-y-2"><p role="alert">{loadError}</p><Btn variant="outline" disabled={!!editor} onClick={() => setRefresh(r => r + 1)}>נסה שוב</Btn></div>
+      : <Card className="p-4"><SectionLabel>סיכום יומי משוער</SectionLabel><strong className="text-xl text-primary">{fmt(totals.kcal)} קק״ל</strong> · {fmt(totals.protein, 1)} גרם חלבון</Card>}
+    {editor && <MealEditor date={date} startPhoto={editor === "photo"} meal={typeof editor === "string" ? null : editor} onCancel={() => setEditor(null)} onSaved={meal => {
+      setMeals(old => old.some(m => m.id === meal.id) ? old.map(m => m.id === meal.id ? meal : m) : [meal, ...old]);
+      setEditor(null); setNotice("הארוחה נשמרה."); if (loadError) setRefresh(r => r + 1);
+    }} />}
+    {notice && <p role="status" className="text-sm">{notice}</p>}
+    {!loading && !loadError && !editor && !meals.length && <EmptyState icon={Utensils} title="אין ארוחות ביום הזה" desc="הוסף ארוחה ראשונה כדי לראות את הסיכום שלה כאן." />}
+    {!editor && meals.map(meal => {
+      const sum = nutritionTotal(meal.items);
+      return <Card key={meal.id} className="p-4 space-y-2"><h2 className="font-bold"><bdi>{meal.name}</bdi></h2>
+        <p>{fmt(sum.kcal)} קק״ל · {fmt(sum.protein,1)} ג׳ חלבון</p>
+        <ul className="text-sm divide-y divide-border">{meal.items.map((item, i) => <li className="py-2" key={i}><bdi>{item.displayName ?? item.name}</bdi> · {fmt(item.grams, 2)} גרם
+          <small className="block text-muted-foreground">{fmt(item.kcal100 * item.grams / 100)} קק״ל · {fmt(item.protein100 * item.grams / 100,1)} ג׳ חלבון</small></li>)}</ul>
+        <NutritionDetails items={meal.items} />
+        <div className="flex gap-2"><Btn variant="outline" disabled={deleting} onClick={() => { setEditor(meal); setNotice(""); }}>עריכה</Btn>
+          <Btn variant="ghost" disabled={deleting} onClick={() => void erase(meal)}>מחיקה</Btn></div></Card>;
+    })}
+    <p className="text-xs text-muted-foreground">נתוני מזון: <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noreferrer" className="underline">USDA FoodData Central</a> או תווית שהוזנה ידנית. החישוב תלוי בכמות ובשיטת ההכנה.</p>
+  </div>;
+}

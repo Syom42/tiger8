@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plus, Check, X, Pill, Loader2, CheckCircle, Edit3, Trash2 } from "lucide-react";
-import { cn, Card, SectionLabel, Btn, Badge, Toggle, Dialog, EmptyState } from "../components/ui";
+import { cn, Card, SectionLabel, Btn, Badge, Toggle, Dialog, EmptyState, JournalTitle } from "../components/ui";
 import { type BootstrapData } from "../../lib/api";
 import { deleteSupplement, saveSupplement, setSupplementEnabled, setSupplementTaken } from "../../features/supplements/api";
 
@@ -83,8 +83,8 @@ export function SupplementsScreen({ data, onSaved }: { data: BootstrapData | nul
 
   return (
     <div className="p-6 space-y-5 max-w-3xl">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">תוספי תזונה</h1>
+      <div className="journal-toolbar">
+        <JournalTitle section="הרגלים / יומן יומי" title="תוספי תזונה" note="מינון, שעה וסימון נטילה במקום אחד." />
         <Btn variant="primary" size="sm" onClick={openCreateSupplement}>
           <Plus className="w-3.5 h-3.5" />
           הוסף תוסף
@@ -107,8 +107,9 @@ export function SupplementsScreen({ data, onSaved }: { data: BootstrapData | nul
                 key={item.id}
                 type="button"
                 disabled={savingId === item.id}
+                aria-pressed={taken}
                 onClick={() => void update(item.id, () => setSupplementTaken(item.id, !taken))}
-                className="w-full flex items-center gap-3 text-right disabled:opacity-50"
+                className="w-full min-h-11 flex items-center gap-3 text-right disabled:opacity-50"
               >
                 <span className="text-xs text-muted-foreground font-mono w-11 flex-shrink-0">{item.time ?? "--:--"}</span>
                 <span className={cn("flex-1 text-sm", !taken && "text-muted-foreground")}>{item.name}</span>
@@ -151,7 +152,7 @@ export function SupplementsScreen({ data, onSaved }: { data: BootstrapData | nul
           </div>
         )}
         </div>
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && !showCreate && <p role="alert" className="text-xs text-destructive">{error}</p>}
       {showCreate && (
         <Dialog labelId="create-supplement-title" onClose={() => { if (savingId !== "new") setShowCreate(false); }} className="max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between gap-3">
@@ -166,7 +167,7 @@ export function SupplementsScreen({ data, onSaved }: { data: BootstrapData | nul
             <input id="supplement-dose" value={dose} onChange={event => setDose(event.target.value)} placeholder="מינון, לדוגמה 5 גרם" className="w-full h-10 bg-input-background border border-border rounded px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
             <div>
               <p className="text-xs text-muted-foreground mb-1.5">שעת תזכורת</p>
-              <div className="flex items-center gap-2">
+              <div dir="ltr" className="flex items-center justify-end gap-2">
                 <input
                   dir="ltr"
                   type="text"
@@ -192,6 +193,7 @@ export function SupplementsScreen({ data, onSaved }: { data: BootstrapData | nul
                 />
               </div>
             </div>
+            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
             <div className="flex gap-2">
               <Btn variant="primary" className="flex-1" onClick={() => void addSupplement()} disabled={!name.trim() || savingId === "new"}>
                 {savingId === "new" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}

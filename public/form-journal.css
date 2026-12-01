@@ -1,0 +1,24 @@
+:root {
+  color-scheme: light;
+  --fj-paper: #faf8f1;
+  --fj-leaf: #fffdf8;
+  --fj-ink: #252c35;
+  --fj-pencil: #545d68;
+  --fj-rule: #d6d3c8;
+  --fj-tint: #edeae1;
+  --fj-blue: #284bc1;
+  --fj-on-blue: #fff;
+  --fj-wash: #e6ecff;
+}
+:root.dark {
+  color-scheme: dark;
+  --fj-paper: #181d26;
+  --fj-leaf: #202631;
+  --fj-ink: #f3f2ec;
+  --fj-pencil: #b5bcc9;
+  --fj-rule: #414957;
+  --fj-tint: #2a323f;
+  --fj-blue: #a8baff;
+  --fj-on-blue: #162149;
+  --fj-wash: #303b59;
+}

@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import {
-  Plus, Search, Check, X, CalendarDays, Dumbbell, Loader2, Edit3, Trash2, AlertTriangle, Undo2, Timer, Layers,
+  Plus, Play, Search, Check, X, CalendarDays, Dumbbell, Loader2, Edit3, Trash2, AlertTriangle, Undo2, Timer, Layers,
 } from "lucide-react";
-import { cn, Card, SectionLabel, Btn, Badge, Dialog, EmptyState } from "../components/ui";
+import { cn, Card, SectionLabel, Btn, Badge, Dialog, EmptyState, JournalTitle } from "../components/ui";
 import { PlanEditorDialog, PLAN_TEMPLATES, formatRest } from "../components/PlanEditor";
 import { type BootstrapData, type Plan } from "../../lib/api";
 import { PlansApiError, deletePlan, savePlan, saveWeekPlan, type PlanExerciseInput } from "../../features/plans/api";
 import { type WorkoutDraft } from "../lib/types";
 import { readStoredValue, clearStoredValue, WORKOUT_DRAFT_KEY } from "../lib/storage";
 
-export function PlansScreen({ data, onSaved }: { data: BootstrapData | null; onSaved: () => Promise<void> }) {
+export function PlansScreen({ data, onSaved, onStartPlan }: { data: BootstrapData | null; onSaved: () => Promise<void>; onStartPlan: (plan: Plan) => void }) {
   const [search, setSearch] = useState("");
   const [active, setActive] = useState<number | null>(null);
   const [editor, setEditor] = useState<{ plan: Plan | null; templateKey: string | null } | null>(null);
@@ -144,8 +144,8 @@ export function PlansScreen({ data, onSaved }: { data: BootstrapData | null; onS
 
   return (
     <div className="p-6 space-y-6 max-w-4xl">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">ספריית תוכניות</h1>
+      <div className="journal-toolbar">
+        <JournalTitle section="תכנון / ספרייה" title="ספריית תוכניות" note="התוכניות והתבניות שמהן מורכב שבוע האימון שלך." />
         <Btn variant="primary" size="sm" onClick={openCreatePlan}>
           <Plus className="w-3.5 h-3.5" />
           תוכנית חדשה
@@ -184,9 +184,9 @@ export function PlansScreen({ data, onSaved }: { data: BootstrapData | null; onS
       {filtered.length === 0 ? (
         <EmptyState
           icon={Search}
-          title="לא נמצאו תוכניות"
-          desc="נסה לחפש עם מילת מפתח אחרת"
-          action={<Btn variant="outline" size="sm" onClick={() => setSearch("")}>נקה חיפוש</Btn>}
+          title={data?.plans.length ? "לא נמצאו תוכניות" : "התוכנית הראשונה שלך"}
+          desc={data?.plans.length ? "נסה לחפש עם מילת מפתח אחרת" : "אפשר להתחיל מאחת התבניות למעלה או להוסיף תרגילים בעצמך."}
+          action={data?.plans.length ? <Btn variant="outline" onClick={() => setSearch("")}>נקה חיפוש</Btn> : <Btn variant="outline" onClick={openCreatePlan}>בנה תוכנית</Btn>}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3" aria-live="polite" aria-label={`${filtered.length} תוכניות נמצאו`}>
@@ -200,7 +200,7 @@ export function PlansScreen({ data, onSaved }: { data: BootstrapData | null; onS
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-0.5">
                     <h3 className="font-semibold">{plan.name}</h3>
-                    {active === plan.id && <Badge variant="green">פעיל</Badge>}
+                    {active === plan.id && <Badge variant="green">נבחר לשיבוץ</Badge>}
                   </div>
                   <p className="text-xs text-muted-foreground">{plan.description || "ללא תיאור"}</p>
                 </div>
@@ -220,17 +220,16 @@ export function PlansScreen({ data, onSaved }: { data: BootstrapData | null; onS
                   ~{planDuration(plan)} דק׳
                 </span>
               </div>
-              <div className="mt-3 pt-3 border-t border-border flex gap-2">
+              <div className="mt-3 pt-3 border-t border-border flex flex-wrap gap-2">
+                <Btn disabled={!plan.exercises.length} onClick={event => { event.stopPropagation(); onStartPlan(plan); }}><Play className="w-4 h-4" />התחל אימון</Btn>
                 <Btn
-                  variant={active === plan.id ? "secondary" : "primary"}
-                  size="sm"
-                  className="flex-1"
+                  variant="outline"
                   onClick={e => { e.stopPropagation(); setActive(plan.id); }}
                 >
                   {active === plan.id ? <Check className="w-3 h-3" /> : null}
-                  {active === plan.id ? "נבחר" : "בחר תוכנית"}
+                  {active === plan.id ? "נבחר לשיבוץ" : "בחר לשיבוץ"}
                 </Btn>
-                <Btn variant="outline" size="sm" onClick={event => { event.stopPropagation(); setDetailsPlan(plan); }}>פרטים</Btn>
+                <Btn variant="ghost" onClick={event => { event.stopPropagation(); setDetailsPlan(plan); }}>פרטים</Btn>
               </div>
             </Card>
           ))}
