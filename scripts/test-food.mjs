@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { createServer } from 'vite';
+
+// Exercise both TS projects with the existing loader; no .env or network access.
+const vite = await createServer({ configFile: false, envDir: false, appType: 'custom',
+  optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false, watch: null } });
+after(() => vite.close());
+const { splitMeal, suggestedFood, localDay } = await vite.ssrLoadModule('/src/features/food/portions.ts');
+const { nutritionTotal, mealInput, portionNutrient } = await vite.ssrLoadModule('/shared/food.ts');
+const { normalizeFoods, normalizePortions } = await vite.ssrLoadModule('/server/services/foodSearch.ts');
+const { plateResult } = await vite.ssrLoadModule('/shared/plate.ts');
+const { plateInput, inspectPlate } = await vite.ssrLoadModule('/server/services/plate.ts');
+
+test('bilingual meal parsing scales explicit weights and discloses count assumptions', () => {
+  const hebrew = splitMeal('אכלתי 2 ביצים קשות, 0.15 ק״ג אורז מבושל וכפית שמן זית');
+  assert.deepEqual(hebrew.map(i => i.grams), ['100', '150', '4.5']);
+  assert.ok(hebrew.every(i => i.recognized));
+  assert.ok(hebrew[0].hint && hebrew[2].hint);
+  const english = splitMeal('I ate 2 hard-boiled eggs and 150 grams cooked rice');
+  assert.deepEqual(english.map(i => i.grams), ['100', '150']);
+  assert.equal(splitMeal('rice')[0].grams, '');
+  assert.equal(splitMeal('an unrecognized ingredient')[0].recognized, false);
+  assert.deepEqual(splitMeal('אכלתי שתי ביצים קשות עם פרוסת לחם מלא.').map(p => [p.query,p.grams]), [
+    ['egg whole hard-boiled','100'], ['whole wheat bread','28'],
+  ]);
+  assert.deepEqual(splitMeal('I had two hard-boiled eggs with rice').map(p => p.grams), ['100','']);
+  assert.deepEqual(splitMeal('יוגורט וניל, וכפית שמן זית').map(p => p.original), ['יוגורט וניל','כפית שמן זית']);
+});
+
+test('USDA supplementary nutrients are scaled by portion; a missing field is not zero', () => {
+  const [reference] = normalizeFoods({ foods: [{ fdcId: 1, description: 'fixture', foodNutrients:
+    [[1008,120,'KCAL'],[1003,5,'G'],[1005,20,'G'],[1004,0,'G'],[1079,2,'G']].map(([nutrientId,value,unitName]) => ({nutrientId,value,unitName})) }] });
+  const items = [{...reference, grams:150}];
+  assert.equal(portionNutrient(items,'fiber100'),3);
+  assert.equal(portionNutrient(items,'fat100'),0);
+  assert.equal(portionNutrient(items,'carb100'),30);
+  assert.equal(portionNutrient([...items,{...items[0],fiber100:undefined}],'fiber100'),null);
+});
+
+test('plate route accepts only bounded inline JPEGs and bounded ingredient suggestions', () => {
+  assert.equal(plateInput.safeParse({image:'https://example.invalid/plate.jpg'}).success,false);
+  assert.equal(plateInput.safeParse({image:'data:image/jpeg;base64,'+Buffer.from('not a photo').toString('base64')}).success,false);
+  assert.equal(plateInput.safeParse({image:'data:image/jpeg;base64,'+'A'.repeat(1_000_004)}).success,false);
+  const candidate = {label:'אורז',query:'rice cooked',grams:190,kcal:300};
+  assert.deepEqual(plateResult.parse({foods:[candidate]}),{foods:[{label:'אורז',query:'rice cooked'}]});
+  assert.equal(plateResult.safeParse({foods:Array(7).fill(candidate)}).success,false);
+  assert.deepEqual(plateResult.parse({foods:[]}),{foods:[]});
+});
+
+test('household portions retain the USDA quantity and unit rather than assuming one serving', () => {
+  assert.deepEqual(normalizePortions({foodPortions:[
+    {amount:'3', measureUnit:{name:'undetermined'},modifier:'oz',gramWeight:'85'},
+    {amount:null,portionDescription:'1 cup, chopped',gramWeight:136},
+    {amount:1,gramWeight:50,measureUnit:{name:'undetermined'}},
+    {amount:1,modifier:'cup',gramWeight:null},
+  ]}), [{label:'3 oz',grams:85},{label:'1 cup, chopped',grams:136}]);
+});
+
+test('plate service uses its own model and handles unavailable or malformed recognition explicitly', async t => {
+  process.env.GROQ_API_KEY = 'test-fixture';
+  process.env.GROQ_VISION_MODEL = 'fixture-vision';
+  const mock = t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(body.model,'fixture-vision');
+    assert.equal(body.messages[0].content[1].image_url.url,'fixture');
+    return Response.json({choices:[{message:{content:'{"foods":[]}'}}]});
+  });
+  const signal = new AbortController().signal;
+  assert.deepEqual(await inspectPlate('fixture',signal),{foods:[]});
+  mock.mock.mockImplementation(async () => Response.json({}, {status:429}));
+  await assert.rejects(inspectPlate('fixture',signal), e => e.status === 429);
+  mock.mock.mockImplementation(async () => Response.json({choices:[{message:{content:'not JSON'}}]}));
+  await assert.rejects(inspectPlate('fixture',signal), e => e.status === 502);
+});
+
+test('omits unknown nutrients, preserves genuine zero and never treats kJ as kcal', () => {
+  const food = (id, a, b) => ({ fdcId: id, description: 'Test', foodNutrients: [a, b] });
+  const calorie = { nutrientId: 1008, value: 880, unitName: 'KCAL' };
+  const protein = { nutrientId: 1003, value: 0, unitName: 'G' };
+  const out = normalizeFoods({ foods: [
+    food(1, calorie, protein), food(2, calorie, { ...protein, value: null }),
+    food(3, { ...calorie, unitName: 'kJ' }, protein), food(4, { ...calorie, nutrientId: 2048 }, protein),
+  ] });
+  assert.deepEqual(out.map(i => [i.fdcId, i.kcal100, i.protein100]), [[1,880,0],[4,880,0]]);
+  assert.equal(suggestedFood('rice', [{name:'Rice noodles, cooked'}]), null);
+  const boiled = {name: 'Egg, whole, cooked, hard-boiled'};
+  assert.equal(suggestedFood('egg whole hard-boiled', [{name:'Egg, whole, fried'}, boiled]), boiled);
+});
+
+test('totals use confirmed per-100g snapshots; invalid dates and portions are not saved', () => {
+  const item = { name: 'Egg', fdcId: 173424, kcal100: 155, protein100: 12.6, grams: 50 };
+  const meal = { name:'Lunch', date:'2024-02-29', items:[item, { ...item, grams:25 }] };
+  assert.ok(mealInput.safeParse(meal).success);
+  const sum = nutritionTotal(meal.items);
+  assert.equal(sum.kcal, 116.25);
+  assert.ok(Math.abs(sum.protein - 9.45) < 0.00001);
+  assert.equal(mealInput.safeParse({ ...meal, date:'2025-02-29' }).success, false);
+  assert.equal(mealInput.safeParse({ ...meal, items:[{ ...item, grams:0 }] }).success, false);
+  assert.equal(localDay(new Date(2026, 0, 1, 0, 1)), '2026-01-01');
+});

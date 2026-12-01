@@ -1,25 +1,28 @@
+import { useState } from "react";
 import {
   Flame, Dumbbell, Target, BarChart3, Trophy, Play, Check, Clock,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
-import { cn, Card, SectionLabel, Btn, Badge, StatCard, Skeleton, EmptyState } from "../components/ui";
+import { Card, SectionLabel, Btn, JournalTitle, StatCard, Skeleton, EmptyState } from "../components/ui";
 import type { BootstrapData, Plan } from "../../lib/api";
 import { formatWorkoutDate, summarizeWorkout, weeklyVolume } from "../../features/history/metrics";
 
 export function DashboardScreen({
-  onStartWorkout,
+  onStartPlan, onLibrary,
   data,
   loading,
-  canStartWorkout,
+  onHistory,
 }: {
-  onStartWorkout: () => void;
+  onStartPlan: (plan: Plan) => void;
+  onLibrary: () => void;
   data: BootstrapData | null;
   loading: boolean;
-  canStartWorkout: boolean;
+  onHistory: () => void;
 }) {
 
+  const [selectedDay, setSelectedDay] = useState(() => new Date().getDay());
   if (loading) {
     return (
       <div className="p-6 space-y-6 max-w-4xl">
@@ -43,13 +46,18 @@ export function DashboardScreen({
 
   const currentDate = new Date();
   const dayKeys = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-  const todayKey = dayKeys[currentDate.getDay()];
   const plansById = new Map(data?.plans.map(plan => [plan.id, plan]) ?? []);
-  const todayPlan = plansById.get(Number(data?.weekPlan[todayKey]));
+  const selectedPlan = plansById.get(Number(data?.weekPlan[dayKeys[selectedDay]]));
   const displayName = data?.profile.name || data?.profile.email?.split("@")[0] || "ספורטאי";
   const weekStart = new Date(currentDate);
   weekStart.setDate(currentDate.getDate() - currentDate.getDay());
   weekStart.setHours(0, 0, 0, 0);
+  const dateAt = (index: number) => {
+    const day = new Date(weekStart);
+    day.setDate(day.getDate() + index);
+    return day;
+  };
+  const selectedDate = dateAt(selectedDay);
   const workoutsThisWeek = (data?.workouts ?? []).filter(workout => new Date(workout.date) >= weekStart).length;
   const latestPr = Object.entries(data?.prs ?? {})
     .filter(([, pr]) => Number(pr.weight) > 0)
@@ -63,48 +71,41 @@ export function DashboardScreen({
 
   return (
     <div className="p-6 space-y-6 max-w-4xl">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs text-muted-foreground mb-1">{currentDate.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long" })}</p>
-          <h1 className="text-2xl font-bold">שלום, {displayName}</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="green">
-            <Flame className="w-3 h-3" />
-            {workoutsThisWeek} אימונים השבוע
-          </Badge>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatCard label="אימונים השבוע" value={String(workoutsThisWeek)} sub={`${data?.workouts.length ?? 0} סה״כ`} icon={Dumbbell} accent="green" />
-        <StatCard label="תוכניות" value={String(data?.plans.length ?? 0)} sub="בתוכנית השבועית" icon={Target} />
-        <StatCard label="שיאים אישיים" value={String(Object.keys(data?.prs ?? {}).length)} sub="משקל מקסימלי" icon={BarChart3} accent="green" />
-        <StatCard label="שיא אחרון" value={latestPr ? String(latestPr[1].weight) : "--"} sub={latestPr ? latestPr[0] : "אין שיאים"} icon={Trophy} accent="gold" />
-      </div>
+      <JournalTitle section={`יומן אימונים / ${currentDate.toLocaleDateString("he-IL", {month:"long", year:"numeric"})}`}
+        title="השבוע שלי" note={`שלום, ${displayName}. כאן אפשר לעבור בין ימי האימון והמנוחה.`} folio={String(currentDate.getDate()).padStart(2,"0")} />
+      <section aria-label="שבוע נוכחי" className="journal-week">
+        {weekDays.map(({day,key}, i) => {
+          const date = dateAt(i);
+          const assigned = plansById.get(Number(data?.weekPlan[key]));
+          const completed = data?.workouts.some(w => new Date(w.date).toDateString() === date.toDateString());
+          const current = i === currentDate.getDay();
+          return <button key={key} type="button" onClick={() => setSelectedDay(i)} aria-pressed={selectedDay === i}
+            aria-current={current ? "date" : undefined} aria-label={`${date.toLocaleDateString("he-IL",{weekday:"long", day:"numeric",month:"long"})}, ${assigned?.name ?? "מנוחה"}${completed ? ", בוצע אימון" : ""}`}>
+            <span>{current ? "היום" : day}</span><b>{date.getDate()}</b><small>{completed ? "✓" : assigned ? "אימון" : "מנוחה"}</small>
+          </button>;
+        })}
+      </section>
 
       {/* Today's workout */}
       <div>
-        <SectionLabel>אימון היום</SectionLabel>
+        <SectionLabel>{selectedDate.toLocaleDateString("he-IL",{weekday:"long",day:"numeric",month:"long"})}</SectionLabel>
         <Card className="p-5">
-          <div className="flex items-start gap-4 mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-start gap-4">
             <div className="flex-1">
-              <h3 className="font-bold text-lg leading-tight">{todayPlan?.name ?? "אין אימון מתוכנן להיום"}</h3>
-              <p className="text-sm text-muted-foreground mt-0.5">{todayPlan ? `${todayPlan.exercises.length} תרגילים` : "בחר תוכנית כדי להתחיל"}</p>
+              <h3 className="font-bold text-xl leading-tight"><bdi>{selectedPlan?.name ?? "יום ללא אימון מתוכנן"}</bdi></h3>
+              <p className="text-sm text-muted-foreground mt-1">{selectedPlan?.exercises.length ? `${selectedPlan.exercises.length} תרגילים בתוכנית` : data?.plans.length ? "גם ביום מנוחה אפשר לבחור אימון מהספרייה." : "בספריית התוכניות אפשר לבחור תבנית או לבנות תוכנית ראשונה."}</p>
             </div>
-            <Btn onClick={onStartWorkout} size="lg" disabled={!canStartWorkout}>
-              <Play className="w-4 h-4" />
-              התחל אימון
+            <Btn onClick={() => selectedPlan?.exercises.length ? onStartPlan(selectedPlan) : onLibrary()} size="lg">
+              {selectedPlan?.exercises.length ? <Play className="w-4 h-4" /> : <Target className="w-4 h-4" />}
+              {selectedPlan?.exercises.length ? "התחל אימון" : "לספריית התוכניות"}
             </Btn>
           </div>
-          <div className="space-y-0 divide-y divide-border">
-            {(todayPlan?.exercises ?? []).map((ex, i) => (
+          <div className="space-y-0 divide-y divide-border not-empty:mt-4">
+            {(selectedPlan?.exercises ?? []).map((ex, i) => (
               <div key={`${ex.exercise_name}-${i}`} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
                 <div className="flex items-center gap-3">
                   <span className="w-6 h-6 rounded bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">{i + 1}</span>
-                  <span className="text-sm font-medium">{ex.exercise_name}</span>
+                  <bdi className="text-sm font-medium">{ex.exercise_name}</bdi>
                 </div>
                 <div className="flex items-center gap-4 text-xs text-muted-foreground">
                   <span className="font-mono">מנוחה {ex.rest_seconds ?? 120} שנ׳</span>
@@ -115,46 +116,17 @@ export function DashboardScreen({
         </Card>
       </div>
 
-      {/* Weekly grid */}
-      <div>
-        <SectionLabel>שבוע נוכחי</SectionLabel>
-        <div className="grid grid-cols-7 gap-1.5">
-          {weekDays.map((day, index) => {
-            const dayPlan = plansById.get(Number(data?.weekPlan[day.key]));
-            const isToday = day.key === todayKey;
-            const dayDate = new Date(weekStart);
-            dayDate.setDate(weekStart.getDate() + index);
-            const completed = (data?.workouts ?? []).some(workout => {
-              const workoutDate = new Date(workout.date);
-              return workoutDate.getFullYear() === dayDate.getFullYear() &&
-                workoutDate.getMonth() === dayDate.getMonth() &&
-                workoutDate.getDate() === dayDate.getDate();
-            });
-            return (
-            <div
-              key={day.key}
-              className={cn(
-                "rounded-lg p-2 text-center flex flex-col items-center gap-1 min-h-[60px] justify-center",
-                completed && "bg-primary/10",
-                isToday && !completed && "bg-primary",
-                !completed && !isToday && "bg-muted",
-              )}
-            >
-              <span className={cn("text-xs font-semibold", isToday && !completed ? "text-primary-foreground" : "text-muted-foreground")}>{day.day}</span>
-              {completed ? <Check className="w-3.5 h-3.5 text-primary" /> : isToday ? <span className="w-1.5 h-1.5 rounded-full bg-primary-foreground/70" /> : null}
-              <span className={cn("text-[9px] leading-tight font-medium hidden md:block", isToday && !completed ? "text-primary-foreground/80" : "text-muted-foreground/70")}>
-                {dayPlan?.name.split(" ").slice(0, 2).join(" ") ?? "מנוחה"}
-              </span>
-            </div>
-            );
-          })}
-        </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <StatCard label="אימונים השבוע" value={String(workoutsThisWeek)} sub={`${data?.workouts.length ?? 0} סה״כ`} icon={Dumbbell} accent="green" />
+        <StatCard label="תוכניות" value={String(data?.plans.length ?? 0)} sub="בספרייה שלך" icon={Target} />
+        <StatCard label="שיאים אישיים" value={String(Object.keys(data?.prs ?? {}).length)} sub="משקל מקסימלי" icon={BarChart3} accent="green" />
+        <StatCard label="שיא אחרון" value={latestPr ? String(latestPr[1].weight) : "--"} sub={latestPr ? latestPr[0] : "אין שיאים"} icon={Trophy} accent="gold" />
       </div>
 
       {/* Recent + Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div>
-          <SectionLabel action={<button className="text-primary hover:underline">הכל</button>}>אימונים אחרונים</SectionLabel>
+          <SectionLabel action={<button type="button" onClick={onHistory} className="text-primary hover:underline">לכל האימונים</button>}>אימונים אחרונים</SectionLabel>
           {workoutSummaries.length === 0 ? (
             <EmptyState icon={Clock} title="אין אימונים אחרונים" desc="סיים אימון כדי לראות אותו כאן." />
           ) : <div className="space-y-2">

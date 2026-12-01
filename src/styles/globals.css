@@ -75,3 +75,40 @@ body {
 		-webkit-user-select: text;
 	}
 }
+
+.workout-exercise { container-type: inline-size; }
+.workout-set-grid {
+	display: grid;
+	grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr) 3.5rem 2.75rem;
+	gap: .5rem;
+}
+.workout-stepper {
+	display: grid;
+	grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+	gap: .25rem;
+}
+.workout-stepper :is(button, input) { min-height: 2.75rem; }
+.workout-field-label, .workout-adjust-toggle { display: none; }
+.workout-stepper input { appearance: textfield; }
+.workout-stepper input::-webkit-inner-spin-button { appearance: none; }
+
+/* Switch on card width, not viewport width: tablets also have a sidebar. */
+@container (max-width: 35rem) {
+	.workout-adjust-toggle { display: inline-flex; align-items: center; }
+	.workout-set-grid { grid-template-columns: 1.5rem repeat(2, minmax(0, 1fr)) 2.75rem; }
+	.workout-stepper { grid-template-columns: minmax(0, 1fr); }
+	.workout-stepper button, .workout-effort { display: none; }
+	.workout-adjusting .workout-set-heading { display: none; }
+	.workout-adjusting .workout-set-row {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		padding: .625rem .375rem;
+		border-top: 1px solid var(--border);
+	}
+	.workout-adjusting .workout-stepper button, .workout-adjusting .workout-effort { display: flex; }
+	.workout-adjusting .workout-set-number { grid-column: 1 / -1; justify-content: start; }
+	.workout-adjusting .workout-field-label { display: inline; font-size: .75rem; }
+	.workout-adjusting .workout-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.workout-adjusting .workout-stepper > .workout-field-label,
+	.workout-adjusting .workout-stepper input { grid-column: 1 / -1; }
+	.workout-adjusting .workout-stepper input { grid-row: 2; font-weight: 600; }
+}

@@ -1,13 +1,24 @@
-import { Component, useEffect, useRef, type ReactNode, type ElementType, type MouseEventHandler } from "react";
+import { Component, useEffect, useRef, type ReactNode, type ElementType, type MouseEventHandler, type AriaAttributes } from "react";
 
 export function cn(...args: (string | undefined | false | null)[]) {
   return args.filter(Boolean).join(" ");
 }
 
+export function JournalTitle({ section, title, note, folio }: { section: string; title: string; note?: string; folio?: string }) {
+  return <div className="journal-title">
+    <div className="min-w-0"><p className="journal-kicker">{section}</p><h1>{title}</h1>{note && <p className="journal-note">{note}</p>}</div>
+    {folio && <span className="journal-folio" aria-hidden="true" dir="ltr">{folio}</span>}
+  </div>;
+}
+
+export function JournalMark() {
+  return <span className="journal-mark" dir="ltr">TIGER<span>8</span><small>FORM JOURNAL</small></span>;
+}
+
 export function Card({ children, className, onClick }: { children: ReactNode; className?: string; onClick?: () => void }) {
   return (
     <div
-      className={cn("bg-card border border-border rounded-lg", onClick && "cursor-pointer", className)}
+      className={cn("journal-card bg-card border border-border rounded-lg", onClick && "cursor-pointer", className)}
       onClick={onClick}
     >
       {children}
@@ -17,8 +28,8 @@ export function Card({ children, className, onClick }: { children: ReactNode; cl
 
 export function SectionLabel({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between mb-3">
-      <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">{children}</h2>
+    <div className="journal-rule mb-3">
+      <h2 className="text-sm font-bold">{children}</h2>
       {action && <div className="text-xs text-muted-foreground">{action}</div>}
     </div>
   );
@@ -28,12 +39,13 @@ type BtnVariant = "primary" | "secondary" | "ghost" | "destructive" | "outline";
 type BtnSize = "xs" | "sm" | "md" | "lg";
 
 export function Btn({
-  children, variant = "primary", size = "md", onClick, className, disabled, fullWidth,
+  children, variant = "primary", size = "md", onClick, className, disabled, fullWidth, type = "button", ...aria
 }: {
   children: ReactNode; variant?: BtnVariant; size?: BtnSize;
+  type?: "button" | "submit";
   onClick?: MouseEventHandler<HTMLButtonElement>; className?: string; disabled?: boolean; fullWidth?: boolean;
-}) {
-  const base = "inline-flex items-center justify-center gap-1.5 font-medium transition-colors rounded focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 disabled:pointer-events-none";
+} & Pick<AriaAttributes, "aria-label">) {
+  const base = "inline-flex items-center justify-center gap-1.5 font-semibold transition-colors rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 disabled:pointer-events-none";
   const vs: Record<BtnVariant, string> = {
     primary: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
     secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
@@ -43,12 +55,14 @@ export function Btn({
   };
   const ss: Record<BtnSize, string> = {
     xs: "h-7 px-2.5 text-xs",
-    sm: "h-8 px-3 text-xs",
-    md: "h-9 px-4 text-sm",
+    sm: "min-h-9 px-3 text-sm",
+    md: "min-h-11 px-4 text-sm",
     lg: "h-11 px-6 text-base",
   };
   return (
     <button
+      type={type}
+      {...aria}
       className={cn(base, vs[variant], ss[size], fullWidth && "w-full", className)}
       onClick={onClick}
       disabled={disabled}
@@ -116,11 +130,13 @@ export function Dialog({
   children,
   labelId,
   onClose,
+  dismissOnBackdrop = false,
   className,
 }: {
   children: ReactNode;
   labelId: string;
   onClose: () => void;
+  dismissOnBackdrop?: boolean;
   className?: string;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -131,12 +147,16 @@ export function Dialog({
   }, [onClose]);
 
   useEffect(() => {
+    const opener = document.activeElement;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
     dialogRef.current?.focus({ preventScroll: true });
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
 
   const trapFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -152,7 +172,7 @@ export function Dialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 pb-[env(safe-area-inset-bottom)] sm:p-4 sm:pb-4">
+    <div onClick={event => { if (dismissOnBackdrop && event.target === event.currentTarget) onClose(); }} className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 pb-[env(safe-area-inset-bottom)] sm:p-4 sm:pb-4">
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelId} tabIndex={-1} onKeyDown={trapFocus} className={cn("w-full bg-card border border-border rounded-t-2xl sm:rounded-lg", className)}>
         {children}
       </div>

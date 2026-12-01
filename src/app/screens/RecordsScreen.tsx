@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Trophy, ChevronDown, Edit3, Check, X, Loader2 } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import { cn, Card, Badge, Btn, Dialog, EmptyState } from "../components/ui";
+import { cn, Card, Badge, Btn, Dialog, EmptyState, JournalTitle } from "../components/ui";
 import { type BootstrapData } from "../../lib/api";
 import { correctPersonalRecord } from "../../features/records/api";
 import { formatRecordDate, recordsFromBootstrap } from "../../features/records/metrics";
@@ -46,7 +46,7 @@ export function RecordsScreen({ data, onSaved }: { data: BootstrapData | null; o
 
   return (
     <div className="p-6 space-y-5 max-w-4xl">
-      <h1 className="text-2xl font-bold">שיאים אישיים</h1>
+      <JournalTitle section="מעקב / הישגים" title="שיאים אישיים" note="משקל השיא בכל תרגיל והדרך שעברת עד אליו." folio="04" />
 
       {/* PR grid */}
       {records.length === 0 ? (
@@ -59,6 +59,7 @@ export function RecordsScreen({ data, onSaved }: { data: BootstrapData | null; o
               <Card key={record.exercise} className="overflow-hidden">
                 <button
                   type="button"
+                  aria-expanded={isExpanded}
                   className="w-full p-4 flex items-center gap-3 text-right"
                   onClick={() => {
                     setExpandedExercise(isExpanded ? null : record.exercise);
@@ -133,10 +134,10 @@ export function RecordsScreen({ data, onSaved }: { data: BootstrapData | null; o
           </div>
           <p className="text-sm text-muted-foreground">{editingExercise}</p>
           <div className="grid grid-cols-2 gap-2">
-            <input dir="ltr" type="number" inputMode="decimal" value={weight} onChange={event => setWeight(event.target.value)} placeholder="משקל" className="w-full h-10 bg-input-background border border-border rounded px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
-            <input dir="ltr" type="number" inputMode="numeric" value={reps} onChange={event => setReps(event.target.value)} placeholder="חזרות" className="w-full h-10 bg-input-background border border-border rounded px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+            <label className="text-sm">משקל (ק״ג)<input dir="ltr" type="number" step="any" inputMode="decimal" value={weight} onChange={event => setWeight(event.target.value)} className="mt-1 w-full h-11 bg-input-background border border-border rounded px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" /></label>
+            <label className="text-sm">חזרות<input dir="ltr" type="number" inputMode="numeric" value={reps} onChange={event => setReps(event.target.value)} className="mt-1 w-full h-11 bg-input-background border border-border rounded px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" /></label>
           </div>
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
           <div className="flex gap-2">
             <Btn className="flex-1" onClick={() => void saveRecord()} disabled={saving}>{saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}שמור</Btn>
             <Btn variant="outline" onClick={() => setEditingExercise(null)} disabled={saving}>ביטול</Btn>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Check, X, Plus, Minus, Play, RotateCcw, Timer, CheckCircle, Trophy, AlertTriangle, Loader2, Flame, Link2 } from "lucide-react";
 import { cn, Card, Btn, Badge, Dialog } from "../components/ui";
 import { type BootstrapData, type Plan } from "../../lib/api";
@@ -7,7 +7,7 @@ import { type WorkoutExercise, type WorkoutDraft, type WorkoutSet } from "../lib
 import { readStoredValue, writeStoredValue, clearStoredValue, WORKOUT_DRAFT_KEY } from "../lib/storage";
 
 // Shared column template so the header labels always line up with the cells.
-const SET_GRID = "grid grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)_3rem_2rem] gap-1 sm:gap-2";
+const SET_GRID = "workout-set-grid";
 
 // Declared at module scope: a component defined inside WorkoutScreen would be a
 // new type on every render, remounting the inputs and stealing focus mid-typing.
@@ -19,11 +19,12 @@ function SetStepper({ value, step, decimal, label, onChange }: {
   onChange: (next: number) => void;
 }) {
   return (
-    <div className="flex items-center gap-0.5">
+    <div className="workout-stepper">
+      <span aria-hidden="true" className="workout-field-label">{decimal ? "משקל (ק״ג)" : "חזרות"}</span>
       <button
         type="button"
         aria-label={`הפחת ${label}`}
-        className="w-7 h-7 rounded border border-border flex items-center justify-center flex-shrink-0 hover:bg-accent active:scale-95 transition"
+        className="rounded border border-border flex items-center justify-center hover:bg-accent"
         onClick={() => onChange(value - step)}
       >
         <Minus className="w-3 h-3 text-muted-foreground" />
@@ -31,16 +32,18 @@ function SetStepper({ value, step, decimal, label, onChange }: {
       <input
         dir="ltr"
         type="number"
+        min="0"
+        step={decimal ? "any" : 1}
         inputMode={decimal ? "decimal" : "numeric"}
         aria-label={label}
         value={value}
         onChange={event => onChange((decimal ? parseFloat(event.target.value) : parseInt(event.target.value)) || 0)}
-        className="min-w-0 flex-1 h-7 text-center text-sm font-mono tabular-nums rounded bg-muted/50 border border-transparent focus:outline-none focus:border-primary focus:bg-transparent text-foreground"
+        className="min-w-0 w-full text-center font-mono tabular-nums rounded bg-input-background border border-border focus-visible:ring-2 focus-visible:ring-ring"
       />
       <button
         type="button"
         aria-label={`הגדל ${label}`}
-        className="w-7 h-7 rounded border border-border flex items-center justify-center flex-shrink-0 hover:bg-accent active:scale-95 transition"
+        className="rounded border border-border flex items-center justify-center hover:bg-accent"
         onClick={() => onChange(value + step)}
       >
         <Plus className="w-3 h-3 text-muted-foreground" />
@@ -102,8 +105,10 @@ export function WorkoutScreen({
   const [showExit, setShowExit] = useState(false);
   const [prExercise, setPrExercise] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const submitted = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [effortEditor, setEffortEditor] = useState<{ exerciseIndex: number; setIndex: number } | null>(null);
+  const [adjustingExercise, setAdjustingExercise] = useState<number | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setElapsed(s => s + 1), 1000);
@@ -111,6 +116,7 @@ export function WorkoutScreen({
   }, []);
 
   useEffect(() => {
+    if (submitted.current) return;
     writeStoredValue(WORKOUT_DRAFT_KEY, { planId: plan.id, exercises, elapsed, restTimer });
   }, [elapsed, exercises, plan.id, restTimer]);
 
@@ -187,7 +193,7 @@ export function WorkoutScreen({
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
   const finishWorkout = async () => {
-    if (saving) return;
+    if (saving || submitted.current) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -202,12 +208,13 @@ export function WorkoutScreen({
           sets: exercise.sets,
         })),
       });
+      submitted.current = true;
       clearStoredValue(WORKOUT_DRAFT_KEY);
       await onComplete();
     } catch (error) {
       setSaveError(error instanceof WorkoutApiError
-        ? "לא ניתן היה לשמור את האימון. נסה שוב."
-        : "אירעה שגיאה בשמירת האימון.");
+        ? "האימון לא נשמר בחשבון. אפשר לנסות שוב."
+        : "לא התקבל אישור שמירה. בדוק את החיבור ונסה שוב.");
     } finally {
       setSaving(false);
     }
@@ -217,7 +224,7 @@ export function WorkoutScreen({
     <div className="p-4 sm:p-6 space-y-3 sm:space-y-4 max-w-3xl relative">
       {/* PR toast */}
       {prExercise && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-[var(--gold)] text-white px-4 py-2.5 rounded-lg font-semibold text-sm shadow-xl">
+        <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-card border border-border text-[var(--gold)] px-4 py-2.5 rounded-lg font-semibold text-sm shadow-xl">
           <Trophy className="w-4 h-4" />
           שיא אישי חדש — {prExercise}!
         </div>
@@ -227,7 +234,8 @@ export function WorkoutScreen({
       <Card className="p-3 sm:p-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold truncate">{plan.name}</h1>
+            <p className="journal-kicker">רשומת אימון / {new Date().toLocaleDateString("he-IL",{day:"numeric",month:"long"})}</p>
+            <h1 className="text-xl sm:text-2xl font-bold break-words"><bdi>{plan.name}</bdi></h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               <span className="font-mono tabular-nums">{fmt(elapsed)}</span>
               {" "}· {done}/{total} סטים
@@ -259,8 +267,8 @@ export function WorkoutScreen({
             <p className="text-3xl font-mono tabular-nums font-bold text-primary leading-none">{fmt(restTimer)}</p>
           </div>
           <div className="flex gap-1.5 flex-shrink-0">
-            <Btn variant="ghost" size="xs" onClick={() => setRestTimer(null)}>דלג</Btn>
-            <Btn variant="outline" size="xs" onClick={() => setRestTimer(120)}>
+            <Btn variant="ghost" size="lg" onClick={() => setRestTimer(null)}>דלג</Btn>
+            <Btn variant="outline" size="lg" aria-label="התחל מחדש שתי דקות מנוחה" onClick={() => setRestTimer(120)}>
               <RotateCcw className="w-3 h-3" />
             </Btn>
           </div>
@@ -273,21 +281,20 @@ export function WorkoutScreen({
         const supersetPartners = ex.supersetGroup ? exercises.filter(item => item.supersetGroup === ex.supersetGroup).map(item => item.name) : [];
         const doneCount = ex.sets.filter(s => s.done).length;
         return (
-          <Card key={ex.id} className={cn("p-3 sm:p-4 transition-opacity", allDone && "opacity-70")}>
+          <Card key={ex.id} className={cn("workout-exercise p-3 sm:p-4", adjustingExercise === ex.id && "workout-adjusting")}>
             {/* Title */}
             <div className="flex items-start gap-2.5 mb-2">
               <span className={cn("w-6 h-6 rounded flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5", allDone ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary")}>
                 {allDone ? <Check className="w-3 h-3" /> : ei + 1}
               </span>
               <div className="flex-1 min-w-0">
-                <h3 className="font-semibold leading-tight truncate">{ex.name}</h3>
-                <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                  {doneCount}/{ex.sets.length} סטים · אחרון: {ex.lastSession}
-                </p>
+                <h3 className="font-semibold leading-tight break-words"><bdi>{ex.name}</bdi></h3>
+                <p className="text-xs text-muted-foreground mt-1">{doneCount}/{ex.sets.length} סטים בוצעו</p>
               </div>
               {ex.pr > 0 && <Badge variant="gold">שיא {ex.pr}</Badge>}
             </div>
 
+            <div className="journal-margin-note"><span>בפעם הקודמת</span><bdi>{ex.lastSession}</bdi></div>
             {/* Suggestion + superset */}
             {(ex.progressionHint || supersetPartners.length > 1) && (
               <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
@@ -305,10 +312,10 @@ export function WorkoutScreen({
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Timer className="w-3.5 h-3.5 flex-shrink-0" />
                 <span className="font-mono tabular-nums w-9">{fmt(ex.restSeconds)}</span>
-                <button type="button" onClick={() => updateRestSeconds(ei, -30)} disabled={ex.restSeconds <= 15} aria-label={`הפחת 30 שניות מנוחה עבור ${ex.name}`} className="w-6 h-6 rounded border border-border flex items-center justify-center hover:border-primary disabled:opacity-40">
+                <button type="button" onClick={() => updateRestSeconds(ei, -30)} disabled={ex.restSeconds <= 15} aria-label={`הפחת 30 שניות מנוחה עבור ${ex.name}`} className="w-11 h-11 rounded border border-border flex items-center justify-center hover:border-primary disabled:opacity-40">
                   <Minus className="w-3 h-3" />
                 </button>
-                <button type="button" onClick={() => updateRestSeconds(ei, 30)} disabled={ex.restSeconds >= 900} aria-label={`הוסף 30 שניות מנוחה עבור ${ex.name}`} className="w-6 h-6 rounded border border-border flex items-center justify-center hover:border-primary disabled:opacity-40">
+                <button type="button" onClick={() => updateRestSeconds(ei, 30)} disabled={ex.restSeconds >= 900} aria-label={`הוסף 30 שניות מנוחה עבור ${ex.name}`} className="w-11 h-11 rounded border border-border flex items-center justify-center hover:border-primary disabled:opacity-40">
                   <Plus className="w-3 h-3" />
                 </button>
               </div>
@@ -319,12 +326,16 @@ export function WorkoutScreen({
             </div>
 
             {/* Table header */}
-            <div className={cn(SET_GRID, "text-[11px] text-muted-foreground mb-1.5")}>
+            <button type="button" className="workout-adjust-toggle min-h-11 text-sm text-primary" aria-expanded={adjustingExercise === ex.id}
+              onClick={() => setAdjustingExercise(current => current === ex.id ? null : ex.id)}>
+              {adjustingExercise === ex.id ? "חזרה לרישום מהיר" : "כפתורי ＋/− ומאמץ"}
+            </button>
+            <div aria-hidden="true" className={cn(SET_GRID, "workout-set-heading text-xs text-muted-foreground mb-1.5")}>
               <span className="text-center">סט</span>
               <span className="text-center">ק״ג</span>
               <span className="text-center">חזרות</span>
-              <span className="text-center">מאמץ</span>
-              <span />
+              <span className="workout-effort text-center">מאמץ</span>
+              <span className="text-center">בוצע</span>
             </div>
 
             {/* Sets */}
@@ -336,15 +347,15 @@ export function WorkoutScreen({
                     key={si}
                     className={cn(
                       SET_GRID,
-                      "items-center rounded-md py-1 px-0.5 transition-colors",
+                      "workout-set-row items-center rounded-md transition-colors",
                       set.done && "bg-primary/8",
                       set.isWarmup && !set.done && "bg-[var(--gold)]/8",
                     )}
                   >
-                    <span className="flex items-center justify-center" title={set.isWarmup ? "סט חימום" : undefined}>
+                    <span className="workout-set-number flex items-center gap-1 justify-center" title={set.isWarmup ? "סט חימום" : undefined}>
                       {set.isWarmup
                         ? <Flame className="w-3.5 h-3.5 text-[var(--gold)]" aria-label="סט חימום" />
-                        : <span className="text-xs text-muted-foreground font-mono">{si + 1}</span>}
+                        : <span className="text-xs text-muted-foreground"><span className="workout-field-label">סט </span>{si + 1}</span>}
                     </span>
 
                     <SetStepper
@@ -367,23 +378,25 @@ export function WorkoutScreen({
                       onClick={() => setEffortEditor({ exerciseIndex: ei, setIndex: si })}
                       aria-label={`ערוך מאמץ בסט ${si + 1} עבור ${ex.name}`}
                       className={cn(
-                        "h-7 rounded border border-dashed text-[10px] font-mono leading-none flex items-center justify-center transition-colors",
+                        "workout-effort min-h-11 rounded border border-dashed text-xs leading-none flex gap-1 items-center justify-center transition-colors",
                         hasEffort ? "border-solid border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-primary hover:text-primary",
                       )}
                     >
-                      {set.rpe !== null ? `RPE${set.rpe}` : set.rir !== null ? `RIR${set.rir}` : "—"}
+                      {hasEffort ? (set.rpe !== null ? `RPE ${set.rpe}` : `RIR ${set.rir}`) : <><span className="workout-field-label">מאמץ</span><span aria-hidden="true">—</span></>}
                     </button>
 
                     <button
                       type="button"
                       aria-label={`${set.done ? "בטל סימון" : "סמן"} סט ${si + 1} עבור ${ex.name}`}
+                      aria-pressed={set.done}
                       className={cn(
-                        "w-8 h-8 rounded flex items-center justify-center transition-all active:scale-95",
+                        "workout-complete min-h-11 rounded flex gap-1 items-center justify-center transition-all active:scale-95",
                         set.done ? "bg-primary text-primary-foreground" : "border border-border text-muted-foreground hover:border-primary hover:text-primary",
                       )}
                       onClick={() => toggleSet(ei, si)}
                     >
                       <Check className="w-4 h-4" />
+                      <span className="workout-field-label">{set.done ? "בוצע" : "סמן שבוצע"}</span>
                     </button>
                   </div>
                 );
@@ -393,11 +406,13 @@ export function WorkoutScreen({
         );
       })}
 
+      <div className="fixed bottom-0 inset-x-0 z-40 bg-card border-t border-border px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:static md:p-0 md:border-0 md:bg-transparent">
+      {saveError && !showExit && <p role="alert" className="text-center text-sm text-destructive mb-1">{saveError}</p>}
       <Btn variant="primary" size="lg" fullWidth onClick={() => void finishWorkout()} disabled={saving}>
         {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
         סיים אימון ({pct}% הושלם)
       </Btn>
-      {saveError && <p className="text-center text-sm text-destructive">{saveError}</p>}
+      </div>
 
       {/* Exit confirm */}
       {showExit && (
@@ -408,7 +423,8 @@ export function WorkoutScreen({
               </div>
               <h3 id="exit-workout-title" className="font-semibold text-lg">לצאת מהאימון?</h3>
             </div>
-            <p className="text-sm text-muted-foreground mb-5">ההתקדמות תישמר. האימון יסומן כחלקי.</p>
+            <p className="text-sm text-muted-foreground mb-5">שמירה תסיים את האימון ותעביר אותו להיסטוריה. רק סטים שסומנו ייספרו בנפח האימון.</p>
+            {saveError && <p role="alert" className="text-sm text-destructive mb-3">{saveError}</p>}
             <div className="flex gap-2">
               <Btn variant="destructive" size="md" className="flex-1" onClick={() => void finishWorkout()} disabled={saving}>שמור וצא</Btn>
               <Btn variant="outline" size="md" className="flex-1" onClick={() => setShowExit(false)}>המשך אימון</Btn>

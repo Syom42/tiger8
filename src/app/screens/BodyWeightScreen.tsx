@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Scale, Loader2 } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import { cn, Card, Btn, StatCard, EmptyState } from "../components/ui";
+import { cn, Card, Btn, StatCard, EmptyState, JournalTitle } from "../components/ui";
 import { type BootstrapData } from "../../lib/api";
 import { BodyWeightApiError, saveBodyWeight } from "../../features/bodyweight/api";
 
@@ -19,7 +19,11 @@ export function BodyWeightScreen({ data, onSaved }: { data: BootstrapData | null
 
   const handleSave = async () => {
     const value = Number(newWeight);
-    if (!Number.isFinite(value) || value <= 0 || saving) return;
+    if (saving) return;
+    if (!Number.isFinite(value) || value < 20 || value > 500) {
+      setMessage("יש להזין משקל בין 20 ל־500 ק״ג.");
+      return;
+    }
 
     setSaving(true);
     setMessage(null);
@@ -39,7 +43,7 @@ export function BodyWeightScreen({ data, onSaved }: { data: BootstrapData | null
 
   return (
     <div className="p-6 space-y-5 max-w-3xl">
-      <h1 className="text-2xl font-bold">משקל גוף</h1>
+      <JournalTitle section="מעקב / מדידות" title="משקל גוף" note="רישום מדידות לאורך זמן, בקילוגרמים." folio="05" />
 
       <div className="grid grid-cols-3 gap-3">
         <StatCard label="משקל נוכחי" value={latest?.toFixed(1) ?? "--"} sub="ק״ג" icon={Scale} accent="green" />
@@ -84,21 +88,24 @@ export function BodyWeightScreen({ data, onSaved }: { data: BootstrapData | null
       )}
 
       <Card className="p-4">
-        <h3 className="text-sm font-semibold mb-3">הוסף מדידה</h3>
-        <div className="flex gap-2">
+        <label htmlFor="bodyweight-entry" className="block text-sm font-semibold mb-3">מדידה חדשה (ק״ג)</label>
+        <form className="flex gap-2" onSubmit={event => { event.preventDefault(); void handleSave(); }}>
           <input
+            id="bodyweight-entry"
             dir="ltr"
             type="number"
+            inputMode="decimal"
+            step="any"
             value={newWeight}
             onChange={e => setNewWeight(e.target.value)}
             placeholder="83.2"
-            className="flex-1 h-9 bg-input-background border border-border rounded px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="min-w-0 flex-1 h-11 bg-input-background border border-border rounded px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
-          <Btn variant="primary" size="md" onClick={() => void handleSave()} disabled={!newWeight || saving}>
+          <Btn type="submit" variant="primary" size="lg" aria-label="שמור מדידת משקל" disabled={!newWeight || saving}>
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "שמור"}
           </Btn>
-        </div>
-        {message && <p className={cn("text-xs mt-2", message === "המדידה נשמרה בהצלחה" ? "text-primary" : "text-destructive")}>{message}</p>}
+        </form>
+        {message && <p role="status" className={cn("text-xs mt-2", message === "המדידה נשמרה בהצלחה" ? "text-primary" : "text-destructive")}>{message}</p>}
       </Card>
     </div>
   );

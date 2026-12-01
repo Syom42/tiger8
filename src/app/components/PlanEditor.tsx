@@ -266,7 +266,7 @@ function ExercisePicker({
             <ChevronRight className="w-4 h-4" />
             חזרה
           </button>
-          <h3 className="text-sm font-semibold">בחירת תרגילים</h3>
+          <h3 id="plan-editor-title" className="font-bold">בחירת תרגילים</h3>
         </div>
         <div className="relative">
           <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
@@ -465,7 +465,7 @@ export function PlanEditorDialog({
       ) : (
         <>
           <div className="p-3 sm:p-4 border-b border-border flex items-center justify-between gap-3 flex-shrink-0">
-            <h2 id="plan-editor-title" className="text-lg font-semibold">{plan ? "עריכת תוכנית" : "בניית תוכנית"}</h2>
+            <div><p className="journal-kicker">מחברת התוכניות / עריכה</p><h2 id="plan-editor-title" className="text-xl font-bold">{plan ? "עריכת תוכנית" : "בניית תוכנית"}</h2></div>
             <button type="button" onClick={onClose} disabled={saving} className="w-9 h-9 -m-1 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-accent disabled:opacity-50" aria-label="סגור">
               <X className="w-5 h-5" />
             </button>

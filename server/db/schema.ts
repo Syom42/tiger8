@@ -1,8 +1,9 @@
 // Drizzle schema — mirrors schema.sql. Edit both in lockstep.
 import {
   pgTable, bigserial, bigint, text, integer, numeric, boolean,
-  timestamp, primaryKey,
+  timestamp, primaryKey, uuid, date, jsonb, index,
 } from 'drizzle-orm/pg-core';
+import type { MealItem } from '../../shared/food.js';
 
 export const users = pgTable('users', {
   id:           bigserial('id', { mode: 'number' }).primaryKey(),
@@ -108,6 +109,18 @@ export const weightLog = pgTable('weight_log', {
   note:     text('note'),
   loggedAt: timestamp('logged_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const foodMeals = pgTable('food_meals', {
+  userId: bigint('user_id', { mode: 'number' }).notNull().references(() => users.id, { onDelete: 'cascade' }),
+  id: uuid('id').notNull(),
+  date: date('meal_date').notNull(),
+  name: text('name').notNull(),
+  items: jsonb('items').$type<MealItem[]>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => ({
+  pk: primaryKey({ columns: [t.userId, t.id] }),
+  dayIndex: index('food_meals_user_day_idx').on(t.userId, t.date),
+}));
 
 export const supplements = pgTable('supplements', {
   id:      text('id').primaryKey(),

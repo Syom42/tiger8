@@ -2,10 +2,10 @@ import { useState, useEffect, type ElementType } from "react";
 import {
   LayoutDashboard, Dumbbell, CalendarDays, Clock, Trophy,
   Scale, Pill, User, Bot, Play, Sun, Moon, X, WifiOff, Activity,
-  MoreHorizontal,
+  MoreHorizontal, Utensils,
 } from "lucide-react";
 import { ApiError, getBootstrapData, type BootstrapData, type Plan } from "../lib/api";
-import { cn, Btn, Badge, ScreenErrorBoundary } from "./components/ui";
+import { cn, Btn, Badge, Dialog, JournalMark, ScreenErrorBoundary } from "./components/ui";
 import { readStoredValue, writeStoredValue, clearStoredValue, BOOTSTRAP_CACHE_KEY, WORKOUT_DRAFT_KEY } from "./lib/storage";
 import type { Screen, WorkoutDraft } from "./lib/types";
 
@@ -18,11 +18,12 @@ import { BodyWeightScreen } from "./screens/BodyWeightScreen";
 import { SupplementsScreen } from "./screens/SupplementsScreen";
 import { ProfileScreen } from "./screens/ProfileScreen";
 import { AIScreen } from "./screens/AIScreen";
+import { FoodScreen } from "./screens/FoodScreen";
 
 // ─── Navigation config ────────────────────────────────────────────────────────
 
 const NAV: { id: Screen; label: string; icon: ElementType }[] = [
-  { id: "dashboard", label: "לוח בקרה", icon: LayoutDashboard },
+  { id: "dashboard", label: "היומן שלי", icon: CalendarDays },
   { id: "plans", label: "תוכניות", icon: CalendarDays },
   { id: "history", label: "היסטוריה", icon: Clock },
   { id: "records", label: "שיאים", icon: Trophy },
@@ -30,15 +31,17 @@ const NAV: { id: Screen; label: string; icon: ElementType }[] = [
   { id: "supplements", label: "תוספים", icon: Pill },
   { id: "ai", label: "מאמן AI", icon: Bot },
   { id: "profile", label: "פרופיל", icon: User },
+  { id: "food", label: "יומן תזונה", icon: Utensils },
 ];
 
 const MOBILE_NAV: { id: Screen; label: string; icon: ElementType }[] = [
-  { id: "dashboard", label: "בקרה", icon: LayoutDashboard },
+  { id: "dashboard", label: "היום", icon: CalendarDays },
   { id: "history", label: "היסטוריה", icon: Clock },
   { id: "records", label: "שיאים", icon: Trophy },
 ];
 
 const MOBILE_MORE_NAV: { id: Screen; label: string; icon: ElementType }[] = [
+  { id: "food", label: "יומן תזונה", icon: Utensils },
   { id: "plans", label: "תוכניות", icon: CalendarDays },
   { id: "bodyweight", label: "משקל גוף", icon: Scale },
   { id: "supplements", label: "תוספים", icon: Pill },
@@ -50,7 +53,7 @@ const MOBILE_MORE_NAV: { id: Screen; label: string; icon: ElementType }[] = [
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("dashboard");
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(() => readStoredValue<boolean>("tiger8_dark_theme") ?? false);
   const [activeWorkoutPlan, setActiveWorkoutPlan] = useState<Plan | null>(null);
   const [offlineMode, setOfflineMode] = useState(() => !navigator.onLine);
   const [bootstrapData, setBootstrapData] = useState<BootstrapData | null>(null);
@@ -60,6 +63,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--fj-paper").trim());
+    writeStoredValue("tiger8_dark_theme", isDark);
   }, [isDark]);
 
   useEffect(() => {
@@ -106,6 +111,10 @@ export default function App() {
       setBootstrapError(null);
       setOfflineMode(false);
     } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        window.location.assign("/login.html");
+        return;
+      }
       console.error("Failed to refresh Tiger8 data", error);
       setOfflineMode(true);
       setBootstrapError("לא ניתן היה לסנכרן את השינויים. נסה שוב כאשר החיבור יחזור.");
@@ -130,11 +139,16 @@ export default function App() {
     const planId = bootstrapData?.weekPlan[dayKeys[new Date().getDay()]];
     return bootstrapData?.plans.find(plan => plan.id === Number(planId)) ?? null;
   };
-  const startWorkout = () => {
-    const plan = scheduledPlan();
-    if (!plan || plan.exercises.length === 0) return;
+  const startPlan = (plan: Plan) => {
+    if (activeWorkoutPlan || !plan.exercises.length) return;
     setActiveWorkoutPlan(plan);
     setScreen("workout");
+  };
+
+  const startWorkout = () => {
+    const plan = scheduledPlan();
+    if (plan?.exercises.length) startPlan(plan);
+    else navigate("plans");
   };
 
   const navigate = (s: Screen) => {
@@ -150,29 +164,25 @@ export default function App() {
       setScreen("history");
     }} />;
     switch (screen) {
-      case "dashboard": return <DashboardScreen onStartWorkout={startWorkout} data={bootstrapData} loading={bootstrapLoading} canStartWorkout={Boolean(scheduledPlan()?.exercises.length)} />;
-      case "plans": return <PlansScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
+      case "dashboard": return <DashboardScreen onStartPlan={startPlan} onLibrary={() => navigate("plans")} onHistory={() => navigate("history")} data={bootstrapData} loading={bootstrapLoading} />;
+      case "plans": return <PlansScreen data={bootstrapData} onStartPlan={startPlan} onSaved={refreshBootstrapData} />;
       case "history": return <HistoryScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
       case "records": return <RecordsScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
       case "bodyweight": return <BodyWeightScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
       case "supplements": return <SupplementsScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
       case "profile": return <ProfileScreen isDark={isDark} setIsDark={setIsDark} offlineMode={offlineMode} data={bootstrapData} onSaved={refreshBootstrapData} />;
       case "ai": return <AIScreen />;
-      default: return <DashboardScreen onStartWorkout={startWorkout} data={bootstrapData} loading={bootstrapLoading} canStartWorkout={Boolean(scheduledPlan()?.exercises.length)} />;
+      case "food": return <FoodScreen />;
+      default: return null;
     }
   };
 
   return (
     <div dir="rtl" className="flex min-h-screen bg-background text-foreground overflow-hidden" style={{ fontFamily: "'Heebo', sans-serif" }}>
       {/* Desktop sidebar — right side in RTL */}
-      <aside className="hidden md:flex flex-col w-56 min-h-screen bg-card border-l border-border flex-shrink-0">
+      <aside className="journal-sidebar hidden md:flex flex-col w-48 lg:w-56 min-h-screen bg-card border-l border-border flex-shrink-0">
         <div className="px-4 py-5 border-b border-border">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded bg-primary flex items-center justify-center flex-shrink-0">
-              <Dumbbell className="w-4 h-4 text-primary-foreground" />
-            </div>
-            <span className="font-extrabold text-base tracking-tight">Tiger8</span>
-          </div>
+          <JournalMark />
         </div>
 
         <div className="px-3 py-3 border-b border-border">
@@ -181,20 +191,22 @@ export default function App() {
             size="sm"
             fullWidth
             onClick={startWorkout}
-            disabled={workoutActive || !scheduledPlan()?.exercises.length}
+            disabled={workoutActive || !bootstrapData}
           >
             <Play className="w-3.5 h-3.5" />
-            {workoutActive ? "אימון פעיל" : "התחל אימון"}
+            {workoutActive ? "אימון פעיל" : scheduledPlan()?.exercises.length ? "התחל אימון" : "בחירת תוכנית"}
           </Btn>
         </div>
 
         <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto">
-          {NAV.map(item => {
+          {NAV.map((item, index) => {
             const active = !workoutActive && screen === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => navigate(item.id)}
+                disabled={workoutActive}
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "w-full flex items-center gap-2.5 px-3 py-2 rounded text-sm transition-colors text-right",
                   active
@@ -204,6 +216,7 @@ export default function App() {
               >
                 <item.icon className="w-4 h-4 flex-shrink-0" />
                 {item.label}
+                <span aria-hidden="true" className="ms-auto text-xs tabular-nums">{String(index + 1).padStart(2, "0")}</span>
               </button>
             );
           })}
@@ -227,14 +240,9 @@ export default function App() {
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 overflow-y-auto overflow-x-hidden min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0 w-full max-w-full">
+      <main className="journal-main flex-1 min-w-0 overflow-y-auto overflow-x-hidden min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0 w-full max-w-full">
         <header className="md:hidden sticky top-0 z-40 bg-card/95 backdrop-blur border-b border-border px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded bg-primary flex items-center justify-center">
-              <Dumbbell className="w-3.5 h-3.5 text-primary-foreground" />
-            </div>
-            <span className="font-extrabold text-sm">Tiger8</span>
-          </div>
+          <JournalMark />
           <div className="flex items-center gap-2">
             {workoutActive && (
               <Badge variant="green">
@@ -253,22 +261,27 @@ export default function App() {
           </div>
         </header>
 
-        <ScreenErrorBoundary>{renderScreen()}</ScreenErrorBoundary>
         {bootstrapError && (
-          <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-sm bg-destructive/10 border border-destructive/25 text-destructive rounded px-4 py-3 text-sm shadow-lg">
-            {bootstrapError}
+          <div className="flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-3 text-sm">
+            <p role="status">{bootstrapError}</p>
+            <Btn variant="outline" disabled={bootstrapLoading} onClick={async () => {
+              setBootstrapLoading(true);
+              try { await refreshBootstrapData(); } finally { setBootstrapLoading(false); }
+            }}>{bootstrapLoading ? "טוען…" : "נסה שוב"}</Btn>
           </div>
         )}
+        <ScreenErrorBoundary>{bootstrapData || !bootstrapError ? renderScreen() : null}</ScreenErrorBoundary>
       </main>
 
       {/* Mobile bottom nav */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur border-t border-border flex items-center justify-around px-1 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {!workoutActive && <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur border-t border-border flex items-center justify-around px-1 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {MOBILE_NAV.map(item => {
           const active = !workoutActive && screen === item.id;
           return (
             <button
               key={item.id}
               onClick={() => navigate(item.id)}
+              aria-current={active ? "page" : undefined}
               disabled={workoutActive}
               className={cn(
                 "flex flex-col items-center gap-0.5 px-2 py-1.5 rounded min-w-[52px] transition-colors",
@@ -282,6 +295,8 @@ export default function App() {
         })}
         <button
           onClick={() => setShowMobileMore(true)}
+          aria-haspopup="dialog"
+          aria-expanded={showMobileMore}
           disabled={workoutActive}
           className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded min-w-[52px] transition-colors text-muted-foreground"
         >
@@ -290,7 +305,8 @@ export default function App() {
         </button>
         <button
           onClick={startWorkout}
-          disabled={workoutActive || !scheduledPlan()?.exercises.length}
+          disabled={!bootstrapData}
+          aria-label={scheduledPlan()?.exercises.length ? "התחל את אימון היום" : "בחירת תוכנית לאימון"}
           className={cn(
             "flex flex-col items-center gap-0.5 px-2 py-1.5 rounded min-w-[52px] transition-colors",
             workoutActive ? "text-primary" : "text-muted-foreground"
@@ -301,12 +317,11 @@ export default function App() {
           </div>
           <span className="text-[10px] leading-none mt-1">{workoutActive ? "ממשיך" : "אימון"}</span>
         </button>
-      </nav>
+      </nav>}
       {showMobileMore && (
-        <div className="md:hidden fixed inset-0 z-50 bg-black/60 flex items-end" onClick={() => setShowMobileMore(false)}>
-          <div className="w-full bg-card border-t border-border p-5 space-y-2" onClick={event => event.stopPropagation()}>
+        <Dialog labelId="more-navigation-title" onClose={() => setShowMobileMore(false)} dismissOnBackdrop className="max-w-md p-5 space-y-2">
             <div className="flex items-center justify-between mb-2">
-              <h2 className="font-semibold">ניווט נוסף</h2>
+              <h2 id="more-navigation-title" className="font-semibold">ניווט נוסף</h2>
               <button type="button" onClick={() => setShowMobileMore(false)} aria-label="סגור" className="w-10 h-10 flex items-center justify-center text-muted-foreground">
                 <X className="w-5 h-5" />
               </button>
@@ -317,8 +332,7 @@ export default function App() {
                 <span className="text-sm font-medium">{item.label}</span>
               </button>
             ))}
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );
