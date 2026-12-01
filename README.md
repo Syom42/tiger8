@@ -69,13 +69,15 @@ This creates or updates the schema and seeds the shared exercise catalog. It is 
 
 ### Plate photos
 
-Choose **צילום הצלחת** for camera or gallery, or **תיאור במילים** for text. On supported phones the camera input requests the rear camera; on desktop it normally opens a file picker. There is no live camera stream. JPEG, PNG and WebP files up to 12 MiB are resized and re-encoded in the browser. Picking a photo only previews it; pressing the named Groq action transmits the reduced JPEG. Tiger8 does not save images, image URLs or filenames in Neon, browser storage or application logs. Groq processes the submitted image under its own data policy.
+Choose **צילום הצלחת** for camera or gallery, or **תיאור במילים** for text. On supported phones the camera input requests the rear camera; on desktop it normally opens a file picker. There is no live camera stream. JPEG, PNG and WebP files up to 12 MiB are resized and re-encoded in the browser. Picking a photo only previews it; **זיהוי האוכל בתמונה** explicitly sends the reduced JPEG for external recognition. Tiger8 does not save images, image URLs or filenames in Neon, browser storage or application logs. Groq processes the submitted image under its own data policy.
 
 The authenticated `POST /api/food/plate` route uses `GROQ_API_KEY` and **`GROQ_VISION_MODEL`**, independent of `GROQ_MODEL` for the text coach. The default is `qwen/qwen3.8-27b`; use a Groq vision model available to your account that supports base64 image input and JSON mode. No new Vercel Function or database migration is needed. One explicit analysis makes one model call (provider quotas/pricing apply); the route bounds request size, time and user request rate. If the model or camera is unavailable, the text and label paths still work.
 
 The photo supplies **candidate ingredients, not nutrition facts**. After checking the list, the client explicitly searches USDA, matches preparation, adds missing oils or sauces and enters the amount eaten. Each entry shows its calorie and protein contribution. Where USDA reports carbohydrate, fat and fiber, they appear in **מידע תזונתי נוסף**; incomplete totals, older meals and missing nutrients are not shown as zero.
 
-Without a scale, choose **בחירה לפי מידת בית** after matching a food to request that specific USDA record's household measures. The chosen measure and multiplier fill in grams, which remain editable. If USDA has no measured portion for that food, no conversion is invented.
+Use **המשך לכמויות** to review ingredient cards. Exact supported matches go straight to portion entry; ambiguous preparations still require choosing a food. Search, retry and package-label entry stay on the affected card. Nutrition-source attribution is under **על הערכים התזונתיים**, outside the logging flow.
+
+Without a scale, choose **אין משקל? בחירה לפי מידה** after matching a food to request that specific USDA record's household measures. The chosen measure and multiplier fill in grams, which remain editable. If USDA has no measured portion for that food, no conversion is invented.
 
 Design references: [Groq vision and JSON mode](https://console.groq.com/docs/vision), [mobile capture support and desktop fallback](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/capture), [USDA nutrient lookup](https://fdc.nal.usda.gov/api-guide/), and [FDA on serving size vs. amount eaten](https://www.fda.gov/food/nutrition-facts-label/how-understand-and-use-nutrition-facts-label).
 

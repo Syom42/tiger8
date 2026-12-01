@@ -7,6 +7,7 @@ const aliases: Record<string, string> = {
   'אורז מבושל': 'rice white cooked', 'אורז יבש': 'rice white raw',
   'חזה עוף': 'chicken breast', 'עוף': 'chicken', 'טופו': 'tofu',
   'לחם': 'bread', 'לחם מלא': 'whole wheat bread', 'שמן זית': 'olive oil',
+  'תפוז': 'orange', 'תפוזים': 'orange', 'תפוז טרי': 'orange', orange: 'orange', oranges: 'orange',
   'חלב': 'milk', 'יוגורט': 'yogurt', 'בננה': 'banana', 'תפוח': 'apple',
   'טחינה': 'sesame tahini', 'חומוס': 'hummus', 'טונה': 'tuna',
   'עדשים': 'lentils', 'קוטג׳': 'cottage cheese', 'pita': 'pita bread', 'פיתה': 'pita bread',
@@ -15,6 +16,10 @@ const aliases: Record<string, string> = {
   'chicken breast': 'chicken breast', 'cooked rice': 'rice cooked', rice: 'rice', tofu: 'tofu',
 };
 export type PortionHint = { original: string; query: string; grams: string; hint: string; recognized: boolean };
+export function foodSearchTerm(name: string) {
+  const key = name.trim().toLowerCase();
+  return Object.hasOwn(aliases, key) ? aliases[key] : name.trim();
+}
 const ingredientStarts = new Set([
   ...Object.keys(aliases).map(name => name.split(' ')[0]),
   'שתי', 'שני', 'שלוש', 'שלושה', 'כפית', 'כפיות', 'כף', 'כפות', 'פרוסת', 'פרוסות',
@@ -48,7 +53,7 @@ export function splitMeal(text: string): PortionHint[] {
         }
       }
       const recognized = Object.hasOwn(aliases, name);
-      return { original, query: recognized ? aliases[name] : name, grams, hint, recognized };
+      return { original, query: foodSearchTerm(name), grams, hint, recognized };
     });
 }
 
@@ -63,6 +68,7 @@ export function suggestedFood<T extends { name: string }>(query: string, matches
   const exact: Record<string, string> = {
     'egg whole hard-boiled': 'Egg, whole, cooked, hard-boiled',
     'olive oil': 'Oil, olive, salad or cooking',
+    orange: 'Orange, raw',
   };
   const key = query.trim().toLowerCase();
   const expected = Object.hasOwn(exact, key) ? exact[key] : undefined;
