@@ -9,12 +9,18 @@ export class CoachApiError extends Error {
   }
 }
 
+export function coachHistory(messages: CoachMessage[]) {
+  const recent = messages.slice(-11);
+  if (recent[0]?.role === 'assistant') recent.shift();
+  return recent.map(m => ({ ...m, content: m.content.slice(0, 2000) }));
+}
+
 export async function sendCoachMessage(messages: CoachMessage[]): Promise<string> {
   const response = await fetch('/api/coach', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, temperature: 0.7, max_tokens: 512 }),
+    body: JSON.stringify({ messages: coachHistory(messages) }),
   });
 
   const payload = await response.json().catch(() => null) as {

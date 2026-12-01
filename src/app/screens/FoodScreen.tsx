@@ -3,8 +3,8 @@ import { Camera, Check, PencilLine, Utensils, Plus, Trash2 } from "lucide-react"
 import { Btn, Card, EmptyState, JournalTitle, SectionLabel } from "../components/ui";
 import { PlateCapture } from "../components/PlateCapture";
 import { PortionPicker } from "../components/PortionPicker";
-import { lookupFoods, loadMeals, removeMeal, saveMeal } from "../../features/food/api";
-import { foodSearchTerm, localDay, splitMeal, suggestedFood } from "../../features/food/portions";
+import { lookupFoods, loadMeals, removeMeal, saveMeal, translateIngredient } from "../../features/food/api";
+import { foodSearchTerm, localDay, resolveFoodTranslation, splitMeal, suggestedFood } from "../../features/food/portions";
 import { mealInput, mealItem, nutritionTotal, portionNutrient, type FoodReference, type Meal, type MealItem } from "../../../shared/food";
 
 const field = "w-full min-w-0 min-h-11 rounded border border-border bg-input-background px-3 text-foreground";
@@ -13,7 +13,7 @@ const errorText = (e: unknown) => e instanceof Error && !(e instanceof TypeError
 type Line = {
   key: string; original: string; query: string; grams: string; hint: string; matches: FoodReference[];
   selected: FoodReference | null; manual: boolean; kcal: string; protein: string; searched: boolean;
-  displayName?: string; lookupError?: string;
+  displayName?: string; lookupError?: string; translated?: boolean;
 };
 const blank = (): Line => ({
   key: crypto.randomUUID(), original: "", query: "", grams: "", hint: "", matches: [], selected: null,
@@ -40,20 +40,24 @@ function NutritionDetails({ items }: { items: MealItem[] }) {
     })}</dl></details>;
 }
 
-function IngredientMatch({ line, onSearch, onSelect, onManual }: {
-  line: Line; onSearch: (name: string, query: string) => void; onSelect: (food: FoodReference) => void; onManual: () => void;
+function IngredientMatch({ line, onSearch, onTranslate, onSelect, onManual }: {
+  line: Line; onSearch: (name: string, query: string) => void; onTranslate: (name: string) => void; onSelect: (food: FoodReference) => void; onManual: () => void;
 }) {
   const [editing, setEditing] = useState(!line.query);
   const [draft, setDraft] = useState(line.displayName ?? line.original);
   const term = foodSearchTerm(draft);
+  const searchTerm = draft.trim() === (line.displayName ?? line.original) && line.query ? line.query : term;
+  const needsTranslation = /[\u05d0-\u05ea]/.test(editing ? searchTerm : line.query);
   const choose = line.matches.length > 0 && (!line.selected || editing);
   function find() {
-    if (term.length < 2 || term.length > 100) return;
+    if (!needsTranslation && (searchTerm.length < 2 || searchTerm.length > 100)) return;
     setEditing(false);
-    onSearch(draft.trim(), draft.trim() === (line.displayName ?? line.original) && line.query ? line.query : term);
+    if (needsTranslation) onTranslate(draft.trim());
+    else onSearch(draft.trim(), searchTerm);
   }
   return <div className="space-y-2">
     {line.lookupError && <p role="alert" className="text-sm text-destructive">{line.lookupError}</p>}
+    {line.translated && !line.selected && <p className="text-sm text-muted-foreground">תרגום מוצע: <bdi>{line.query}</bdi>. בדקו שהוא מתאים למה שאכלתם.</p>}
     {choose && <label className="block text-sm font-medium">איזה סוג אכלת?
       <select className={`${field} mt-1`} value={line.selected?.fdcId ?? ""} onChange={event => {
         const food = line.matches.find(m => m.fdcId === Number(event.target.value));
@@ -67,11 +71,15 @@ function IngredientMatch({ line, onSearch, onSelect, onManual }: {
       <label className="block text-sm font-medium">מה שם המזון?
         <input dir="auto" maxLength={100} className={`${field} mt-1`} value={draft} placeholder="למשל: תפוז" onChange={e => setDraft(e.target.value)} />
       </label>
-      <div className="flex flex-wrap gap-2"><Btn type="submit" variant="outline" disabled={term.length < 2 || term.length > 100}>חיפוש</Btn>
+      {needsTranslation && <p className="text-xs text-muted-foreground">בלחיצה, שם המזון יישלח לתרגום חיצוני.</p>}
+      <div className="flex flex-wrap gap-2"><Btn type="submit" variant="outline" disabled={!draft.trim() || (!needsTranslation && (searchTerm.length < 2 || searchTerm.length > 100))}>{needsTranslation ? "תרגום והתאמה" : "חיפוש"}</Btn>
         {line.query && <Btn variant="ghost" onClick={() => setEditing(false)}>סגירה</Btn>}</div>
     </form> : <div className="flex flex-wrap items-center gap-x-3">
       {line.selected && <span className="inline-flex items-center gap-1 text-sm text-muted-foreground"><Check className="size-4 text-primary" aria-hidden="true"/> ערכים זמינים</span>}
-      {(!line.selected && !line.matches.length && line.query) && <Btn variant="outline" onClick={() => onSearch(line.displayName ?? line.original, line.query)}>{line.lookupError || line.searched ? "לנסות שוב" : "מציאת ערכים"}</Btn>}
+      {(!line.selected && !line.matches.length && line.query) && (needsTranslation ? <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">אפשר לתרגם את התיאור הזה בלי לכתוב באנגלית. רק בלחיצה הוא יישלח לתרגום חיצוני.</p>
+        <Btn variant="outline" onClick={() => onTranslate(line.original)}>תרגום והתאמה</Btn>
+      </div> : <Btn variant="outline" onClick={() => onSearch(line.displayName ?? line.original, line.query)}>{line.lookupError || line.searched ? "לנסות שוב" : "מציאת ערכים"}</Btn>)}
       <button type="button" className="min-h-11 text-sm font-semibold text-primary" onClick={() => { setDraft(line.displayName ?? line.original); setEditing(true); }}>{line.selected ? "שינוי המזון" : "חיפוש בשם אחר"}</button>
     </div>}
     {(!line.selected || editing) && <button type="button" className="min-h-11 text-sm text-primary underline underline-offset-4" onClick={onManual}>הזנת ערכים מהאריזה</button>}
@@ -103,7 +111,7 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
       setLines(old => old.map(line => {
         if (!keys.has(line.key)) return line;
         const matches = found.find(f => f.query === line.query.trim())?.foods ?? [];
-        return { ...line, matches, selected: suggestedFood(line.query, matches), searched: true };
+        return { ...line, matches, selected: line.translated ? null : suggestedFood(line.query, matches), searched: true };
       }));
     } catch (e) {
       setLines(old => old.map(l => keys.has(l.key) ? { ...l, lookupError: errorText(e) } : l));
@@ -114,9 +122,28 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
     if (!portions.length || portions.length > 20) { setMessage("יש להזין בין 1 ל־20 מרכיבים."); return; }
     const next = portions.map(p => ({ ...blank(), ...p }));
     setLines(next); setMessage("");
-    // Send only recognized dictionary terms automatically. Free text stays local
-    // unless the user explicitly searches the editable English ingredient field.
+    // Unknown Hebrew stays local until the user chooses translation.
     await search(next.filter(p => p.recognized).slice(0, 6));
+  }
+  async function translate(line: Line, source: string) {
+    if (source !== line.original) update(line.key, {
+      original:source, displayName:source, query:foodSearchTerm(source), selected:null, matches:[], searched:false, lookupError:undefined,
+    });
+    setBusy(true); setMessage("");
+    try {
+      const translated = await translateIngredient(source);
+      if (lines.length - 1 + translated.length > 20) {
+        update(line.key,{ lookupError:"יש מקום לעד 20 מרכיבים בארוחה." }); return;
+      }
+      const suggestions = translated.map(f => resolveFoodTranslation(f.source, f.query));
+      const next = suggestions.map(f => ({ ...blank(), original:f.original, displayName:f.displayName, hint:f.hint,
+        query:f.query ?? f.original, translated:f.needsReview,
+        grams:suggestions.length === 1 && source === line.original && line.grams ? line.grams : f.grams,
+        lookupError:f.query ? undefined : 'המזון לא זוהה. אפשר לשנות את השם או להזין ערכים מהאריזה.' }));
+      setLines(old => old.flatMap(l => l.key === line.key ? next : [l]));
+      await search(next.filter((_, i) => suggestions[i].query !== null));
+    } catch (e) { update(line.key,{ lookupError:errorText(e) }); }
+    finally { setBusy(false); }
   }
   async function submit() {
     const input = mealInput.safeParse({ name, date, items });
@@ -141,13 +168,13 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
         <Btn disabled={!text.trim()} onClick={() => void describe()}>הערכת ארוחה</Btn>
         <Btn variant="ghost" onClick={() => setPhotoMode(true)}><Camera size={16}/>במקום להקליד, לצלם</Btn>
       </div>)}
-      {lines.map((l, index) => <section key={l.key} className="rounded-lg border border-border bg-background p-3 sm:p-4 space-y-3">
+        {lines.map((l, index) => <section key={l.key} className="rounded-lg border border-border bg-background p-3 sm:p-4 space-y-3">
         <div className="flex items-center gap-2"><span aria-hidden="true" className="size-7 shrink-0 rounded-full bg-secondary text-primary grid place-items-center text-sm font-semibold">{index + 1}</span>
           <h3 className="flex-1 font-bold break-words min-w-0"><bdi>{l.original || "מרכיב חדש"}</bdi></h3>
           <Btn variant="ghost" aria-label={`הסר מרכיב ${index + 1}`} onClick={() => setLines(old => old.filter(x => x.key !== l.key))}><Trash2 size={16}/></Btn></div>
-        {!l.manual ? <IngredientMatch line={l} onSelect={food => update(l.key,{selected:food})}
+        {!l.manual ? <IngredientMatch line={l} onTranslate={source => void translate(l,source)} onSelect={food => update(l.key,{selected:food})}
           onSearch={(name, query) => {
-            const next = { ...l, original:name, displayName:name, query, selected:null, matches:[], searched:false };
+            const next = { ...l, original:name, displayName:name, query, translated:l.translated && l.query === query, selected:null, matches:[], searched:false };
             update(l.key, next); void search([next]);
           }} onManual={() => update(l.key, { manual:true, lookupError:undefined })}/> : <>
           <label className="block text-sm">שם המזון מהתווית<input dir="auto" className={field} maxLength={300} value={l.original} onChange={e => update(l.key, { original: e.target.value })} /></label>

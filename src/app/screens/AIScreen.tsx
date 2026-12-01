@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Bot, Send, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Send, Loader2 } from "lucide-react";
 import { cn, Btn, JournalTitle } from "../components/ui";
 import { CoachApiError, sendCoachMessage, type CoachMessage } from "../../features/coach/api";
 
@@ -12,6 +12,10 @@ export function AIScreen() {
   const [input, setInput] = useState("");
   const [typing, setTyping] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [messages, typing, error]);
 
   const send = async () => {
     const question = input.trim();
@@ -26,7 +30,7 @@ export function AIScreen() {
 
     try {
       const coachMessages: CoachMessage[] = [
-        ...nextMessages.map(message => ({
+        ...nextMessages.slice(1).map(message => ({
           role: message.role === "ai" ? "assistant" as const : "user" as const,
           content: message.text,
         })),
@@ -34,7 +38,9 @@ export function AIScreen() {
       const response = await sendCoachMessage(coachMessages);
       setMessages(previous => [...previous, { role: "ai", text: response }]);
     } catch (requestError) {
-      const message = requestError instanceof CoachApiError && requestError.status === 503
+      const message = requestError instanceof CoachApiError && requestError.status === 429
+        ? "נשלחו כמה שאלות ברצף. אפשר לנסות שוב בעוד רגע."
+        : requestError instanceof CoachApiError && requestError.status === 503
         ? "המאמן לא זמין כרגע. אפשר לנסות שוב בעוד רגע."
         : "לא ניתן היה לקבל תשובה ממאמן ה-AI. נסה שוב בעוד רגע.";
       setError(message);
@@ -45,7 +51,7 @@ export function AIScreen() {
     }
   };
 
-  const suggestions = ["הצע תרגיל חלופי", "איך לעקוב אחרי שיפור בכוח?", "כמה מנוחה אני צריך?", "בנה לי מיקרו-מחזור"];
+  const suggestions = ["כמה לנוח בין סטים של Bench Press?", "איך אדע שהגיע הזמן להעלות משקל?", "איך לשלב שני אימוני כוח בשבוע?"];
 
   return (
     <div className="flex flex-col h-[calc(100dvh-9rem)] min-h-80 md:h-dvh max-w-2xl">
@@ -61,11 +67,11 @@ export function AIScreen() {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-3">
+      <div ref={thread} role="log" aria-label="שיחה עם המאמן" className="flex-1 overflow-y-auto p-5 space-y-3">
         {messages.map((msg, i) => (
           <div key={i} className={cn("flex", msg.role === "user" ? "justify-start" : "justify-end")}>
-            <div className={cn(
-              "max-w-[82%] rounded-lg px-4 py-2.5 text-sm leading-relaxed",
+            <div dir="auto" className={cn(
+              "max-w-[90%] whitespace-pre-wrap break-words rounded-lg px-4 py-2.5 text-start text-sm leading-relaxed",
               msg.role === "user" ? "bg-secondary text-secondary-foreground" : "bg-card text-foreground border-s-2 border-primary"
             )}>
               {msg.text}
@@ -88,7 +94,7 @@ export function AIScreen() {
       </div>
 
       {/* Suggestions */}
-      <div className="px-5 pb-2 flex-shrink-0">
+      {messages.length === 1 && <div className="px-5 pb-2 flex-shrink-0">
         <div className="flex flex-wrap gap-2">
           {suggestions.map(s => (
             <button
@@ -101,13 +107,15 @@ export function AIScreen() {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Input */}
       <div className="p-5 pt-3 border-t border-border flex-shrink-0">
         <div className="flex gap-2">
           <input
             aria-label="הודעה למאמן"
+            dir="auto"
+            maxLength={2000}
             readOnly={typing}
             value={input}
             onChange={e => setInput(e.target.value)}
@@ -118,7 +126,7 @@ export function AIScreen() {
               }
             }}
             placeholder="שאל על אימון, תזונה, התאוששות..."
-            className="flex-1 h-10 bg-input-background border border-border rounded px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="min-w-0 flex-1 h-11 bg-input-background border border-border rounded px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <Btn variant="primary" size="lg" aria-label="שלח הודעה" onClick={() => void send()} disabled={!input.trim() || typing}>
             {typing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
