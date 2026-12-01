@@ -29,11 +29,12 @@ export function normalizeFoods(payload: unknown): FoodReference[] {
 
 const cache = new Map<string, { until: number; foods: FoodReference[] }>();
 
-async function fetchUsda<T>(url: URL, parse: (data: unknown) => T) {
+async function fetchUsda<T>(url: URL, parse: (data: unknown) => T, search?: { query: string; dataType: string[]; pageSize: number }) {
   const key = env().USDA_FDC_API_KEY;
   if (!key) throw new HTTPException(503, { message: 'food search not configured' });
   try {
-    const response = await fetch(url, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(8000) });
+    const response = await fetch(url, { headers: { 'X-Api-Key': key, ...(search && { 'Content-Type': 'application/json' }) },
+      ...(search && { method: 'POST', body: JSON.stringify(search) }), signal: AbortSignal.timeout(8000) });
     if (response.status === 429) throw new HTTPException(429, { message: 'food search rate limited' });
     if (!response.ok) throw new HTTPException(503, { message: 'food search unavailable' });
     return parse(await response.json());
@@ -49,8 +50,7 @@ export async function searchFoods(term: string) {
   const hit = cache.get(query);
   if (hit && hit.until > Date.now()) return hit.foods;
   const url = new URL('https://api.nal.usda.gov/fdc/v1/foods/search');
-  url.search = new URLSearchParams({ query, dataType: 'SR Legacy,Foundation,Survey (FNDDS)', pageSize: '16' }).toString();
-  const foods = await fetchUsda(url, normalizeFoods);
+  const foods = await fetchUsda(url, normalizeFoods, { query, dataType: ['SR Legacy', 'Foundation', 'Survey (FNDDS)'], pageSize: 16 });
   if (cache.size >= 200) cache.delete(cache.keys().next().value!);
   cache.set(query, { until: Date.now() + 30 * 60_000, foods });
   return foods;

@@ -1,5 +1,6 @@
 import type { FoodReference, HouseholdPortion, Meal, MealInput } from '../../../shared/food';
 import { plateResult } from '../../../shared/plate';
+import { foodTranslation } from '../../../shared/foodTranslation';
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api/food/${path}`, { credentials: 'same-origin', ...init });
@@ -10,7 +11,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
         : 'זיהוי התמונה לא זמין כרגע. אפשר לנסות שוב או להמשיך בתיאור במילים.'
     ) : response.status === 429 ? 'החיפוש עמוס כרגע. אפשר לנסות שוב בעוד רגע.'
       : response.status === 401 ? 'יש להתחבר מחדש כדי להשתמש ביומן.'
-      : path === 'search' ? 'לא הצלחנו למצוא כרגע את הערכים התזונתיים.'
+      : path === 'translate' ? 'לא הצלחנו לתרגם את התיאור. אפשר לנסות שם קצר יותר או להזין מהאריזה.'
+      : path === 'search' ? 'לא הצלחנו לטעון את הערכים התזונתיים כרגע. אפשר לנסות שוב בלי להקליד מחדש.'
       : path.startsWith('portions/') ? 'מידות המנה לא זמינות כרגע. אפשר להזין גרמים.'
       : 'לא ניתן היה לעדכן או לטעון את היומן. בדוק את החיבור ונסה שוב.';
     throw new Error(message);
@@ -21,6 +23,11 @@ function json(method: string, body: unknown) {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 export const lookupFoods = (queries: string[]) => request<{ query: string; foods: FoodReference[] }[]>('search', json('POST', { queries }));
+export async function translateIngredient(text: string) {
+  const parsed = foodTranslation.safeParse(await request<unknown>('translate', json('POST', { text })));
+  if (!parsed.success) throw new Error('התרגום לא היה ברור. אפשר לשנות את התיאור ולנסות שוב.');
+  return parsed.data.foods;
+}
 export const lookupPortions = (id: number, signal: AbortSignal) => request<HouseholdPortion[]>(`portions/${id}`, { signal });
 export async function lookupPlate(image: string, signal: AbortSignal) {
   const result = plateResult.safeParse(await request<unknown>('plate', { ...json('POST', { image }), signal }));

@@ -230,7 +230,6 @@ const coach = await expectStatus('/api/coach', 200, {
   body: JSON.stringify({
     messages: [{ role: 'user', content: 'ענה במילה אחת: מוכן' }],
     temperature: 0,
-    max_tokens: 20,
   }),
 });
 const coachBody = await coach.json();

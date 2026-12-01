@@ -3,14 +3,19 @@ import { after, test } from 'node:test';
 import { createServer } from 'vite';
 
 // Exercise both TS projects with the existing loader; no .env or network access.
+process.env.GROQ_API_KEY = 'test-fixture';
+process.env.GROQ_VISION_MODEL = 'fixture-vision';
 const vite = await createServer({ configFile: false, envDir: false, appType: 'custom',
   optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false, watch: null } });
 after(() => vite.close());
-const { splitMeal, foodSearchTerm, suggestedFood, localDay } = await vite.ssrLoadModule('/src/features/food/portions.ts');
+const { splitMeal, foodSearchTerm, suggestedFood, localDay, resolveFoodTranslation } = await vite.ssrLoadModule('/src/features/food/portions.ts');
 const { nutritionTotal, mealInput, portionNutrient } = await vite.ssrLoadModule('/shared/food.ts');
 const { normalizeFoods, normalizePortions } = await vite.ssrLoadModule('/server/services/foodSearch.ts');
 const { plateResult } = await vite.ssrLoadModule('/shared/plate.ts');
 const { plateInput, inspectPlate } = await vite.ssrLoadModule('/server/services/plate.ts');
+const { readTranslation } = await vite.ssrLoadModule('/server/services/foodTranslation.ts');
+const { askCoach } = await vite.ssrLoadModule('/server/services/coach.ts');
+const { coachHistory } = await vite.ssrLoadModule('/src/features/coach/api.ts');
 
 test('bilingual meal parsing scales explicit weights and discloses count assumptions', () => {
   const hebrew = splitMeal('אכלתי 2 ביצים קשות, 0.15 ק״ג אורז מבושל וכפית שמן זית');
@@ -68,9 +73,54 @@ test('orange logging accepts Hebrew and selects the fresh fruit, not juice or ma
   assert.equal(suggestedFood('orange juice',[fruit]),null);
 });
 
+test('natural Hebrew preserves preparation, count assumptions, and the original food label', () => {
+  for (const text of ['ביצים קשות','בֵּיצִים קָשׁוֹת']) {
+    const [item] = splitMeal(text);
+    assert.deepEqual([item.query,item.grams,item.displayName,item.recognized],['egg whole hard-boiled','','ביצים קשות',true]);
+  }
+  const meal = splitMeal('לארוחת בוקר אכלתי שתי ביצים קשות עם avocado');
+  assert.deepEqual(meal.map(i=>[i.query,i.grams,i.recognized]),[['egg whole hard-boiled','100',true],['avocado','',true]]);
+  const grains = splitMeal('כוס בורגול מבושל, 150 גרם קינואה מבושלת וטונה במים');
+  assert.deepEqual(grains.map(i=>[i.query,i.grams]),[['bulgur cooked',''],['quinoa cooked','150'],['tuna canned water','']]);
+  assert.notEqual(foodSearchTerm('גרגירי חומוס'),foodSearchTerm('ממרח חומוס'));
+  assert.notEqual(foodSearchTerm('פתיתים'),foodSearchTerm('קוסקוס'));
+  assert.notEqual(foodSearchTerm('טונה במים'),foodSearchTerm('טונה בשמן'));
+  assert.equal(foodSearchTerm("זרעי צ'יה"),'chia seeds');
+});
+
+test('external translation cannot silently omit foods, invent quantities, or supply nutrition', () => {
+  const source='180 גרם פורל וקולרבי';
+  const fish={source:'180 גרם פורל',query:'trout',kcal:500};
+  const veg={source:'קולרבי',query:'kohlrabi'};
+  const parse=foods=>readTranslation(source,JSON.stringify({foods}));
+  assert.deepEqual(parse([fish,veg]).foods,[{source:fish.source,query:'trout'},veg]);
+  assert.throws(()=>parse([fish]));
+  assert.throws(()=>parse([{...fish,source:'פורל'},veg]));
+  assert.throws(()=>parse([{...fish,source:'200 גרם פורל'},veg]));
+  const corrected = resolveFoodTranslation('180 גרם פורל אפוי','perch baked');
+  assert.deepEqual([corrected.query,corrected.grams,corrected.needsReview], ['trout baked','180',false]);
+  const unknown = resolveFoodTranslation('עלי מנגולד','swiss chard');
+  assert.equal(unknown.needsReview,true);
+  assert.equal(unknown.grams,'');
+});
+
+test('long coach chats keep the latest question and render only complete final answers', async t => {
+  const messages=Array.from({length:25},(_,i)=>({role:i%2?'assistant':'user',content:`message ${i}`}));
+  const recent=coachHistory(messages);
+  assert.equal(recent[0].role,'user');
+  assert.equal(recent.at(-1).content,'message 24');
+  assert.ok(recent.length<=12);
+  const provider=t.mock.method(globalThis,'fetch',async (_url,init)=>{
+    const {messages:sent}=JSON.parse(init.body);
+    assert.equal(sent.at(-1).content,'message 24');
+    return Response.json({choices:[{finish_reason:'stop',message:{reasoning:'private fixture',content:'תשובה קצרה.\nעוד שורה.'}}]});
+  });
+  assert.equal(await askCoach({messages:recent}),'תשובה קצרה.\nעוד שורה.');
+  provider.mock.mockImplementation(async()=>Response.json({choices:[{finish_reason:'length',message:{content:'unfinished'}}]}));
+  await assert.rejects(askCoach({messages:recent}),e=>e.status===502);
+});
+
 test('plate service uses its own model and handles unavailable or malformed recognition explicitly', async t => {
-  process.env.GROQ_API_KEY = 'test-fixture';
-  process.env.GROQ_VISION_MODEL = 'fixture-vision';
   const mock = t.mock.method(globalThis, 'fetch', async (_url, init) => {
     const body = JSON.parse(init.body);
     assert.equal(body.model,'fixture-vision');

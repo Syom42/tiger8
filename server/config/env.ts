@@ -20,6 +20,7 @@ const envSchema = z.object({
 
   // Groq (optional — /api/coach will 503 if missing)
   GROQ_API_KEY: z.string().optional(),
+  GROQ_MODEL: z.string().min(1).optional().default('openai/gpt-oss-120b'),
   GROQ_VISION_MODEL: z.string().min(1).default('qwen/qwen3.8-27b'),
   USDA_FDC_API_KEY: z.string().optional(),
 
