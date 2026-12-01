@@ -57,15 +57,15 @@ export function PlateCapture({ onConfirm, onText }: { onConfirm: (foods: PlateFo
       </label>)}
     </div>
     {photo && choices === null && <div className="space-y-2">
-      <p className="text-sm">רק בלחיצה על שליחה תועבר התמונה המוקטנת ל־Groq לזיהוי מרכיבים. התמונה לא נשמרת ביומן Tiger8.</p>
-      <Btn disabled={!!busy} onClick={() => void analyze()}>שליחת התמונה ל־Groq לזיהוי</Btn>
+      <Btn fullWidth disabled={!!busy} onClick={() => void analyze()}>זיהוי האוכל בתמונה</Btn>
+      <p className="text-xs text-muted-foreground">רק בלחיצה התמונה תישלח לשירות זיהוי חיצוני. היא לא נשמרת ביומן.</p>
     </div>}
     {choices !== null && (choices.length === 0 ? <p role="status">לא זוהו מרכיבים בבירור. אפשר לצלם שוב או לתאר את הארוחה במילים.</p> : <>
       <p className="text-sm text-muted-foreground">סמנו את המזונות שאכלתם. שמן, רטבים ומילויים לא תמיד נראים בצילום; אפשר להוסיף אותם בהמשך.</p>
       {choices.map((food,i) => <label key={i} className="flex gap-3 items-center min-h-11 border-b border-border text-sm"><input type="checkbox"
         checked={food.included} onChange={e => setChoices(old => old?.map((f,j) => i === j ? {...f, included:e.target.checked} : f) ?? null)} />
-        <strong><bdi>{food.label}</bdi></strong><bdi className="text-muted-foreground">{food.query}</bdi></label>)}
-      <Btn disabled={!included.length || !!busy} onClick={() => onConfirm(included)}>חיפוש המזונות שסימנתי ב־USDA</Btn>
+        <strong><bdi>{food.label}</bdi></strong></label>)}
+      <Btn fullWidth disabled={!included.length || !!busy} onClick={() => onConfirm(included)}>המשך לכמויות</Btn>
     </>)}
     {busy && <p role="status" className="text-sm">{busy === "prepare" ? "מכין תצוגה מקדימה…" : "מזהה מרכיבים בתמונה…"}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

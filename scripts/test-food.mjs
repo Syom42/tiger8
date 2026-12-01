@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 const vite = await createServer({ configFile: false, envDir: false, appType: 'custom',
   optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false, watch: null } });
 after(() => vite.close());
-const { splitMeal, suggestedFood, localDay } = await vite.ssrLoadModule('/src/features/food/portions.ts');
+const { splitMeal, foodSearchTerm, suggestedFood, localDay } = await vite.ssrLoadModule('/src/features/food/portions.ts');
 const { nutritionTotal, mealInput, portionNutrient } = await vite.ssrLoadModule('/shared/food.ts');
 const { normalizeFoods, normalizePortions } = await vite.ssrLoadModule('/server/services/foodSearch.ts');
 const { plateResult } = await vite.ssrLoadModule('/shared/plate.ts');
@@ -55,6 +55,17 @@ test('household portions retain the USDA quantity and unit rather than assuming 
     {amount:1,gramWeight:50,measureUnit:{name:'undetermined'}},
     {amount:1,modifier:'cup',gramWeight:null},
   ]}), [{label:'3 oz',grams:85},{label:'1 cup, chopped',grams:136}]);
+});
+
+test('orange logging accepts Hebrew and selects the fresh fruit, not juice or marmalade', () => {
+  const [hint] = splitMeal('תפוז');
+  assert.equal(hint.recognized, true);
+  assert.equal(hint.grams, '');
+  const fruit = {name:'Orange, raw'};
+  const others = [{name:'Marmalade, orange'}, {name:'Orange juice, raw'}];
+  assert.equal(suggestedFood(foodSearchTerm(' תפוז '), [...others,fruit]),fruit);
+  assert.equal(suggestedFood(hint.query,others),null);
+  assert.equal(suggestedFood('orange juice',[fruit]),null);
 });
 
 test('plate service uses its own model and handles unavailable or malformed recognition explicitly', async t => {

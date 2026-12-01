@@ -4,15 +4,14 @@ import { plateResult } from '../../../shared/plate';
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api/food/${path}`, { credentials: 'same-origin', ...init });
   if (!response.ok) {
-    const detail = await response.json().catch(() => null);
     const message = path === 'plate' && response.status !== 401 ? (
       response.status === 429 ? 'בוצעו מספר צילומים ברצף. אפשר לנסות שוב מאוחר יותר או לתאר את הארוחה במילים.'
         : response.status === 400 || response.status === 413 ? 'לא ניתן לקרוא את התמונה. נסה צילום אחר.'
         : 'זיהוי התמונה לא זמין כרגע. אפשר לנסות שוב או להמשיך בתיאור במילים.'
-    ) : detail?.error === 'food search not configured' ? 'חיפוש USDA לא הוגדר. אפשר להזין ערכים מהתווית.'
-      : response.status === 429 ? 'הגעת למגבלת החיפוש. נסה שוב מאוחר יותר או הוסף ערכים מהתווית.'
+    ) : response.status === 429 ? 'החיפוש עמוס כרגע. אפשר לנסות שוב בעוד רגע.'
       : response.status === 401 ? 'יש להתחבר מחדש כדי להשתמש ביומן.'
-      : path === 'search' || path.startsWith('portions/') ? 'חיפוש USDA לא זמין כרגע. אפשר לנסות שוב או להזין את הנתונים ידנית.'
+      : path === 'search' ? 'לא הצלחנו למצוא כרגע את הערכים התזונתיים.'
+      : path.startsWith('portions/') ? 'מידות המנה לא זמינות כרגע. אפשר להזין גרמים.'
       : 'לא ניתן היה לעדכן או לטעון את היומן. בדוק את החיבור ונסה שוב.';
     throw new Error(message);
   }
@@ -24,7 +23,9 @@ function json(method: string, body: unknown) {
 export const lookupFoods = (queries: string[]) => request<{ query: string; foods: FoodReference[] }[]>('search', json('POST', { queries }));
 export const lookupPortions = (id: number, signal: AbortSignal) => request<HouseholdPortion[]>(`portions/${id}`, { signal });
 export async function lookupPlate(image: string, signal: AbortSignal) {
-  return plateResult.parse(await request<unknown>('plate', { ...json('POST', { image }), signal }));
+  const result = plateResult.safeParse(await request<unknown>('plate', { ...json('POST', { image }), signal }));
+  if (!result.success) throw new Error('לא הצלחנו לזהות את האוכל בתמונה. אפשר לנסות תמונה אחרת או לכתוב מה אכלתם.');
+  return result.data;
 }
 export const loadMeals = (date: string, signal: AbortSignal) => request<Meal[]>(`meals?date=${encodeURIComponent(date)}`, { signal });
 export const saveMeal = (id: string, input: MealInput) => request<Meal>(`meals/${id}`, json('PUT', input));
