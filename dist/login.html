@@ -2,8 +2,9 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<meta name="theme-color" content="#141410">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#faf8f1">
+<link rel="stylesheet" href="/form-journal.css">
 <title>Tiger8 — כניסה</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,20 +14,20 @@
 input, button { font-family: 'Heebo', sans-serif; }
 
 :root {
-  --bg:      #141410;
-  --surface:  #1c1c18;
-  --surface-raised: #262620;
-  --border:  rgba(237,233,222,0.1);
-  --accent:  #3d8a5a;
-  --accent-strong: #56b87c;
-  --danger:  #c43535;
-  --text:    #ede9de;
-  --text2:   #b6b1a3;
-  --text3:   #878370;
+  --bg: var(--fj-paper);
+  --surface: var(--fj-leaf);
+  --surface-raised: var(--fj-wash);
+  --border: var(--fj-rule);
+  --accent: var(--fj-blue);
+  --accent-strong: #19388f;
+  --danger: #a13131;
+  --text: var(--fj-ink);
+  --text2: var(--fj-pencil);
+  --text3: var(--fj-pencil);
 }
 
 html, body {
-  height: 100%;
+  min-height: 100%;
   background: var(--bg);
   color: var(--text);
   font-family: 'Heebo', sans-serif;
@@ -38,7 +39,8 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   padding: 24px 20px;
 }
 
@@ -137,7 +139,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 13px 14px;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--text);
   direction: ltr;
   text-align: left;
@@ -171,7 +173,7 @@ body {
   overflow: hidden;
   box-shadow: 0 4px 16px rgba(61,138,90,0.22);
 }
-.submit-btn:hover { background: var(--accent-strong); }
+.submit-btn:hover { background: var(--accent-strong); color: white; }
 .submit-btn:active { transform: scale(0.98); }
 .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 .submit-btn .spinner {
@@ -280,14 +282,24 @@ body {
   font-size: 12px;
   color: var(--text3);
 }
+.brand,.auth-wrap,.auth-footer {width:min(100%,380px)}
+.brand {text-align:start;border-bottom:2px solid var(--text);padding-bottom:16px;margin-bottom:20px}
+.brand-name {font:italic 900 36px/1 Arial,sans-serif;letter-spacing:-.08em;text-align:start}
+.brand-name span {color:var(--accent)}
+.brand-edition {font:700 10px/1.4 monospace;letter-spacing:.16em;color:var(--accent);margin-bottom:6px}
+.auth-wrap {max-width:380px;padding:18px;background:var(--surface);border:1px solid var(--border);border-radius:4px}
+.submit-btn {border-radius:24px;box-shadow:none}
+.req.ok,.auth-msg.ok {color:#225f40}
+.auth-msg.err {color:#9b3030}
+.field input:focus {box-shadow:0 0 0 2px var(--accent)}
 </style>
 </head>
 <body>
 
 <div class="brand">
-  <div class="brand-icon"><img src="/tiger8-icon.png" alt="Tiger8"></div>
-  <div class="brand-name">Tiger8</div>
-  <div class="brand-tagline">שחרר את הנמר שבך</div>
+  <p class="brand-edition"><bdi>FORM JOURNAL</bdi></p>
+  <h1 class="brand-name"><bdi>TIGER<span>8</span></bdi></h1>
+  <div class="brand-tagline">יומן האימונים שלך · תוכניות, סטים והתקדמות</div>
 </div>
 
 <div class="auth-wrap">
@@ -333,7 +345,7 @@ body {
     </button>
   </form>
 
-  <div class="auth-msg" id="auth-msg"></div>
+  <div class="auth-msg" id="auth-msg" role="status" aria-live="polite"></div>
 
   <div class="divider"><span>או</span></div>
 
