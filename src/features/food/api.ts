@@ -1,4 +1,4 @@
-import type { FoodReference, HouseholdPortion, Meal, MealInput } from '../../../shared/food';
+import type { FoodReference, HouseholdPortion, IsraelFood, Meal, MealInput } from '../../../shared/food';
 import { plateResult } from '../../../shared/plate';
 import { foodTranslation } from '../../../shared/foodTranslation';
 
@@ -11,6 +11,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
         : 'זיהוי התמונה לא זמין כרגע. אפשר לנסות שוב או להמשיך בתיאור במילים.'
     ) : response.status === 429 ? 'החיפוש עמוס כרגע. אפשר לנסות שוב בעוד רגע.'
       : response.status === 401 ? 'יש להתחבר מחדש כדי להשתמש ביומן.'
+      : path === 'israel' ? 'המאגר הישראלי לא זמין כרגע. אפשר לנסות שוב או להזין ערכים מהאריזה.'
       : path === 'translate' ? 'לא הצלחנו לתרגם את התיאור. אפשר לנסות שם קצר יותר או להזין מהאריזה.'
       : path === 'search' ? 'לא הצלחנו לטעון את הערכים התזונתיים כרגע. אפשר לנסות שוב בלי להקליד מחדש.'
       : path.startsWith('portions/') ? 'מידות המנה לא זמינות כרגע. אפשר להזין גרמים.'
@@ -29,6 +30,7 @@ export async function translateIngredient(text: string) {
   return parsed.data.foods;
 }
 export const lookupPortions = (id: number, signal: AbortSignal) => request<HouseholdPortion[]>(`portions/${id}`, { signal });
+export const loadIsraelFoods = (signal:AbortSignal) => request<IsraelFood[]>('israel',{signal});
 export async function lookupPlate(image: string, signal: AbortSignal) {
   const result = plateResult.safeParse(await request<unknown>('plate', { ...json('POST', { image }), signal }));
   if (!result.success) throw new Error('לא הצלחנו לזהות את האוכל בתמונה. אפשר לנסות תמונה אחרת או לכתוב מה אכלתם.');

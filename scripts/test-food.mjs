@@ -37,7 +37,7 @@ test('bilingual meal parsing scales explicit weights and discloses count assumpt
 test('rice offers Hebrew preparation choices without confusing rice products or dry weights', () => {
   const options = text => foodChoices(splitMeal(text)[0].query);
   assert.deepEqual(options('אורז').map(p => p.label), [
-    'אורז לבן מבושל', 'אורז מלא מבושל', 'אורז בסמטי מבושל', 'אורז לבן יבש (לפני בישול)', 'אורז מלא יבש (לפני בישול)',
+    'אורז לבן מבושל', 'אורז מלא מבושל', 'אורז לבן יבש (לפני בישול)', 'אורז מלא יבש (לפני בישול)',
   ]);
   assert.equal(options('אורז יבש').length, 2);
   assert.ok(options('אורז מבושל').every(p => p.label.endsWith('מבושל')));
@@ -113,6 +113,28 @@ test('household portions retain the USDA quantity and unit rather than assuming 
     {amount:1,gramWeight:50,measureUnit:{name:'undetermined'}},
     {amount:1,modifier:'cup',gramWeight:null},
   ]}), [{label:'3 oz',grams:85},{label:'1 cup, chopped',grams:136}]);
+});
+
+test('Israel pilot suggestions retain source identity and offer only food-specific measures', async () => {
+  const {catalogFoods,findIsraelFoods,israelPilot}=await vite.ssrLoadModule('/shared/israelCatalog.ts');
+  const rows=israelPilot.map(({code,name})=>({code,sourceName:name,nutrients:{protein100:10,kcal100:100},portions:[]}));
+  const egg=rows.find(f=>f.code===1564);
+  egg.portions=[{unit:200,label:'כוס',grams:136},{unit:103,label:'יחידה בינונית',grams:49.5},{unit:300,label:'כף',grams:8.5}];
+  const foods=catalogFoods(rows);
+  const [picked]=findIsraelFoods(foods,'ביצים');
+  assert.deepEqual(picked.portions,[egg.portions[1]]);
+  const {items}=mealInput.parse({name:'ארוחה', date:'2026-01-01',items:[{...picked,grams:2*picked.portions[0].grams}]});
+  assert.deepEqual([items[0].grams,items[0].israelCode,items[0].fdcId],[99,1564,null]);
+  assert.equal(foods.length,75);
+  const extra={code:50001,sourceName:'מזון נוסף',nutrients:{protein100:2,kcal100:80},portions:egg.portions};
+  const extended=catalogFoods([...rows,extra]);
+  const [outsidePilot]=findIsraelFoods(extended,'מזון נוסף');
+  assert.deepEqual([outsidePilot.israelCode,outsidePilot.portions],[50001,[]]);
+  for (const f of foods) assert.ok(findIsraelFoods(foods,f.name).some(hit=>hit.israelCode===f.israelCode));
+  assert.deepEqual(findIsraelFoods(foods,'בסמטי'),[]);
+  assert.equal(findIsraelFoods(foods,'אורז לבן מבושל')[0].israelCode,2721);
+  assert.deepEqual(findIsraelFoods(foods,'אורז יבש'),[]);
+  assert.throws(()=>catalogFoods(rows.slice(1)),/Missing Israeli pilot food/);
 });
 
 test('orange logging accepts Hebrew and selects the fresh fruit, not juice or marmalade', () => {

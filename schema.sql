@@ -147,3 +147,10 @@ create table if not exists supplement_taken (
   taken_date    text not null,   -- 'YYYY-MM-DD'
   primary key (supplement_id, taken_date)
 );
+
+create table if not exists israel_food_catalog (
+  code integer primary key,
+  source_name text not null,
+  nutrients jsonb not null,
+  portions jsonb not null
+);

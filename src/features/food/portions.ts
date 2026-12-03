@@ -15,6 +15,7 @@ const ingredientStarts = new Set([
 ]);
 const englishQueries = new Set(Object.values(aliases).map(normalized));
 const completionNames = [...new Set([...preparationLabels.keys(), ...Object.keys(aliases)])]
+  .filter(name => !/basmati|בסמטי/i.test(name))
   .sort((a, b) => a.length - b.length);
 
 export function foodCompletions(text: string) {

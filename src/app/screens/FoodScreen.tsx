@@ -3,12 +3,14 @@ import { Camera, Check, PencilLine, Utensils, Plus, Trash2 } from "lucide-react"
 import { Btn, Card, EmptyState, JournalTitle, SectionLabel } from "../components/ui";
 import { PlateCapture } from "../components/PlateCapture";
 import { PortionPicker } from "../components/PortionPicker";
-import { lookupFoods, loadMeals, removeMeal, saveMeal, translateIngredient } from "../../features/food/api";
+import { IsraelFoodPicker, IsraelQuantity } from "../components/IsraelFoodPicker";
+import { lookupFoods, loadIsraelFoods, loadMeals, removeMeal, saveMeal, translateIngredient } from "../../features/food/api";
 import { foodCompletions, foodSearchTerm, localDay, resolveFoodTranslation, splitMeal, suggestedFood } from "../../features/food/portions";
 import { foodChoices, foodResultLabel, matchingPreparation, referenceQuery } from "../../features/food/foodChoices";
-import { mealInput, mealItem, nutritionTotal, portionNutrient, type FoodReference, type Meal, type MealItem } from "../../../shared/food";
+import { mealInput, mealItem, nutritionTotal, portionNutrient, type FoodReference, type IsraelFood, type Meal, type MealItem } from "../../../shared/food";
 
 const field = "w-full min-w-0 min-h-11 rounded border border-border bg-input-background px-3 text-foreground";
+const israelPilotEnabled = import.meta.env.VITE_ISRAEL_FOOD_PILOT === "1";
 const fmt = (n: number, digits = 0) => n.toLocaleString("he-IL", { maximumFractionDigits: digits });
 const errorText = (e: unknown) => e instanceof Error && !(e instanceof TypeError) ? e.message : "לא ניתן להתחבר. בדוק את החיבור ונסה שוב.";
 type Line = {
@@ -29,7 +31,7 @@ function confirmed(line: Line): MealItem | null {
 }
 function fromItem(item: MealItem): Line {
   return { ...blank(), original: item.displayName ?? item.name, displayName: item.displayName, query: item.name, grams: String(item.grams), selected: item,
-    matches: item.fdcId === null ? [] : [item], manual: item.fdcId === null, kcal: String(item.kcal100), protein: String(item.protein100) };
+    matches: item.fdcId === null ? [] : [item], manual: item.fdcId === null && !item.israelCode, kcal: String(item.kcal100), protein: String(item.protein100) };
 }
 
 function NutritionDetails({ items }: { items: MealItem[] }) {
@@ -115,6 +117,18 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [photoMode, setPhotoMode] = useState(startPhoto);
+  const [external,setExternal] = useState(!israelPilotEnabled || startPhoto);
+  const [catalog,setCatalog] = useState<IsraelFood[] | null>(null);
+  const [catalogError,setCatalogError] = useState("");
+  const [attempt,setAttempt] = useState(0);
+  useEffect(()=>{
+    if (!israelPilotEnabled) return;
+    const controller=new AbortController();
+    setCatalogError("");
+    loadIsraelFoods(controller.signal).then(result=>{if (!controller.signal.aborted) setCatalog(result);})
+      .catch(e=>{if (!controller.signal.aborted) setCatalogError(errorText(e));});
+    return ()=>controller.abort();
+  },[attempt]);
   const update = (key: string, patch: Partial<Line>) => setLines(old => old.map(l => l.key === key ? { ...l, ...patch } : l));
   const items = lines.flatMap(l => { const item = confirmed(l); return item ? [item] : []; });
   const totals = nutritionTotal(items);
@@ -179,7 +193,15 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
     <p className="journal-kicker">{meal ? "רשומה קיימת" : lines.length ? "שלב 2 / בדיקה" : "שלב 1 / תיעוד"}</p>
     <h2 className="font-bold text-lg">{meal ? "עריכת ארוחה" : lines.length ? "נבדוק מה נכנס לארוחה" : photoMode ? "ארוחה מצולמת" : "מה אכלת?"}</h2>
     <fieldset disabled={busy} className="min-w-0 space-y-4">
-      {!lines.length && (photoMode ? <PlateCapture onText={() => setPhotoMode(false)} onConfirm={foods => {
+      {israelPilotEnabled && !external && <>
+        {catalogError ? <div role="alert">{catalogError} <Btn variant="outline" onClick={()=>setAttempt(a=>a+1)}>לנסות שוב</Btn></div>
+          : !catalog ? <p role="status">טוען את המאגר הישראלי…</p> : lines.length<20 && <IsraelFoodPicker foods={catalog} onPick={(food,label=food.name)=>{
+            setLines(old=>[...old,{...blank(),original:label,displayName:label,query:food.name,selected:food}]);
+          }}/>}
+        {!lines.length && <Btn variant="ghost" onClick={()=>setExternal(true)}>תיאור חופשי או חיפוש מחוץ למאגר הישראלי</Btn>}
+      </>}
+      {israelPilotEnabled && external && <Btn variant="ghost" onClick={()=>{setExternal(false);setPhotoMode(false);}}>למאגר המזונות הישראלי</Btn>}
+      {external && !lines.length && (photoMode ? <PlateCapture onText={() => setPhotoMode(false)} onConfirm={foods => {
         const next = foods.map(f => ({ ...blank(), original:f.label, displayName:f.label, query:f.query }));
         setPhotoMode(false); setLines(next);
         void search(next);
@@ -194,7 +216,10 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
         <div className="flex items-center gap-2"><span aria-hidden="true" className="size-7 shrink-0 rounded-full bg-secondary text-primary grid place-items-center text-sm font-semibold">{index + 1}</span>
           <h3 className="flex-1 font-bold break-words min-w-0"><bdi>{l.original || "מרכיב חדש"}</bdi></h3>
           <Btn variant="ghost" aria-label={`הסר מרכיב ${index + 1}`} onClick={() => setLines(old => old.filter(x => x.key !== l.key))}><Trash2 size={16}/></Btn></div>
-        {!l.manual ? <IngredientMatch line={l} onTranslate={source => void translate(l,source)} onSelect={food => update(l.key,{selected:food})}
+        {l.selected?.israelCode && !l.manual ? <div className="text-sm space-y-1">
+          <p>מקור: משרד הבריאות · {catalog?.find(f=>f.israelCode===l.selected?.israelCode)?.sourceName ?? l.selected.name}</p>
+          <p>{fmt(l.selected.kcal100)} קק״ל · {fmt(l.selected.protein100,1)} גרם חלבון ל־100 גרם</p>
+        </div> : !l.manual ? <IngredientMatch line={l} onTranslate={source => void translate(l,source)} onSelect={food => update(l.key,{selected:food})}
           onSearch={(name, query) => {
             const parentFood = foodChoices(l.query).some(p => p.reference === query) && foodChoices(l.query).length > 1
               ? { name:l.displayName ?? l.original, query:l.query } : query === l.query ? l.parentFood : undefined;
@@ -209,10 +234,11 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
         <label className="block border-t border-border pt-3 text-sm font-semibold">כמה אכלת?
           <span className="mt-1 flex items-center gap-2"><input aria-label="משקל המנה (גרם)" type="number" dir="ltr" step="any" min="0.01" max="5000" inputMode="decimal" className="w-28 min-h-11 rounded border border-border bg-input-background px-2 text-center" placeholder="כמות" value={l.grams} onChange={e => update(l.key, { grams: e.target.value, hint:"" })} /><span>גרם</span></span></label>
         {!l.manual && l.selected?.fdcId && <PortionPicker key={l.selected.fdcId} id={l.selected.fdcId} suggest={!l.grams} onPick={(grams,hint) => update(l.key,{ grams:String(grams),hint })}/>}
+        {!l.manual && catalog?.filter(f=>f.israelCode===l.selected?.israelCode).map(food=><IsraelQuantity key={food.israelCode} food={food} onPick={(grams,hint)=>update(l.key,{grams:String(grams),hint})}/>)}
         {l.grams && (Number(l.grams) <= 0 || Number(l.grams) > 5000) ? <p className="text-sm text-destructive">יש להזין כמות גדולה מאפס ועד 5,000 גרם.</p> : l.hint && <small className="block text-muted-foreground">{l.hint}</small>}
         {l.manual && (Number(l.kcal) > 1000 || Number(l.kcal) < 0 || Number(l.protein) > 100 || Number(l.protein) < 0) && <p className="text-sm text-destructive">בדוק את התווית: הטווח ל־100 גרם הוא 0–1,000 קק״ל ו־0–100 גרם חלבון.</p>}
       </section>)}
-      {(!photoMode || !!lines.length) && <Btn variant="outline" disabled={lines.length >= 20} onClick={() => setLines(old => [...old, blank()])}><Plus size={16} />{lines.length ? "הוסף מרכיב או רוטב" : "הזנה ידנית"}</Btn>}
+      {(!photoMode || !!lines.length) && <Btn variant="outline" disabled={lines.length >= 20} onClick={() => setLines(old => [...old, {...blank(),manual:!external}])}><Plus size={16} />{!external ? "הזנת ערכים מהאריזה" : lines.length ? "הוסף מרכיב או רוטב" : "הזנה ידנית"}</Btn>}
       {lines.length > 0 && <label className="block text-sm">שם הארוחה<input className={field} value={name} maxLength={120} onChange={e => setName(e.target.value)} /></label>}
       {lines.length > 0 && <div aria-live="polite" className="rounded border border-border p-3 text-sm">
         {items.length > 0 ? <><p className="font-semibold">{items.length === lines.length ? "סיכום הארוחה" : `סיכום ביניים · ${items.length} מתוך ${lines.length} מרכיבים`}</p>
@@ -280,6 +306,6 @@ export function FoodScreen() {
           <Btn variant="ghost" disabled={deleting} onClick={() => void erase(meal)}>מחיקה</Btn></div></Card>;
     })}
     <details className="text-xs text-muted-foreground"><summary className="cursor-pointer py-3">על הערכים התזונתיים</summary>
-      החישוב מבוסס על הכמות ואופן ההכנה, לפי תווית האריזה או <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noreferrer" className="underline">USDA FoodData Central</a>.</details>
+      החישוב מבוסס על הכמות ואופן ההכנה, לפי תווית האריזה, <a href="https://data.gov.il/dataset/nutrition-database" target="_blank" rel="noreferrer" className="underline">מאגר התזונה הלאומי הישראלי של משרד הבריאות</a> או <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noreferrer" className="underline">USDA FoodData Central</a>.</details>
   </div>;
 }

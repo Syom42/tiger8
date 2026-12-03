@@ -85,6 +85,17 @@ Meal descriptions and ingredient searches offer local name completions without s
 
 Design references: [Groq vision and JSON mode](https://console.groq.com/docs/vision), [mobile capture support and desktop fallback](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/capture), [USDA nutrient lookup](https://fdc.nal.usda.gov/api-guide/), and [FDA on serving size vs. amount eaten](https://www.fda.gov/food/nutrition-facts-label/how-understand-and-use-nutrition-facts-label).
 
+### Israel-first catalog pilot (off by default)
+
+For the full catalog, run `node scripts/import-israel-foods.mjs --full` to validate all Ministry food records, then `node scripts/import-israel-foods.mjs --full --apply` only with an explicitly verified `CATALOG_DATABASE_URL`. All foods are searchable by Hebrew source name. The 75 curated foods keep preferred labels and reviewed measures; other foods initially use grams. Unmatched source weights are reported, not reassigned. A hosted Preview must have an isolated database binding, not the default Production connection.
+
+The [75-food pilot](./shared/israelPilot.json) uses the Israeli Ministry of Health [National Nutrition Database](https://data.gov.il/dataset/nutrition-database). Tiger8's labels are separate from source names, per-100-g nutrients and source-linked weights. Add or adjust units in [the catalog policy](./shared/israelCatalog.ts); never reuse a different food's conversion. Database snapshots of saved meals are not recalculated. USDA search and manual package entry remain available.
+
+1. `npm run catalog:import` dry-runs the three official food, weight and unit resources, validates all pilot codes and prints counts. No database connection is opened. Do not copy raw data into Git. Dataset metadata says “Other (Open)” and provides no license URL; confirm reuse terms and attribution before publishing a copy.
+2. On an **approved non-production target**, run only [the additive migration](./migrations/0006_israel_food_catalog.sql), not the full bootstrap schema. Set `CATALOG_DATABASE_URL` explicitly to the intended Neon database and run `npm run catalog:import -- --apply`. The import atomically upserts by Ministry code. It does not update meals, delete foods, or change Tiger8's preferred names.
+3. For that environment set server `ISRAEL_FOOD_PILOT=1` and build-time `VITE_ISRAEL_FOOD_PILOT=1`. The picker loads the verified catalog once per editor; choosing a result selects its Ministry code without a second keyword search. Unavailable basmati is not recommended as an exact match. An explicitly accepted cooked-white-rice estimate remains labelled as an estimate.
+4. Verify eggs, rice, tuna, and a pre-existing meal before promotion. Disable the flags and rebuild to roll back the picker; saved nutrient and weight snapshots remain readable. Production import and rollout require separate approval.
+
 ## Verification
 
 The trainer and opt-in food translation share the server-side `GROQ_MODEL` setting (default `openai/gpt-oss-120b`), separate from the vision model. The trainer uses only the recent conversation, not saved workouts, and renders final replies as direction-aware plain text. A truncated or unusable provider reply is reported as an error rather than shown as complete advice.

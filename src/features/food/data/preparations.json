@@ -1,7 +1,6 @@
 [
   {"label":"אורז לבן מבושל","reference":"Rice, white, long-grain, regular, enriched, cooked","queries":["rice","rice white","rice cooked","white rice cooked","rice white cooked"]},
   {"label":"אורז מלא מבושל","reference":"Rice, brown, long-grain, cooked","queries":["rice","brown rice","rice cooked","brown rice cooked"]},
-  {"label":"אורז בסמטי מבושל","reference":"Rice, basmati, cooked","queries":["rice","basmati rice","rice cooked","basmati rice cooked"]},
   {"label":"אורז לבן יבש (לפני בישול)","reference":"Rice, white, long-grain, regular, raw, enriched","queries":["rice","rice white","rice raw","rice white raw"]},
   {"label":"אורז מלא יבש (לפני בישול)","reference":"Rice, brown, long-grain, raw","queries":["rice","brown rice","rice raw","brown rice raw"]},
   {"label":"ביצה קשה","reference":"Egg, whole, cooked, hard-boiled","queries":["egg whole","egg whole hard-boiled"]},

@@ -3,7 +3,14 @@ import {
   pgTable, bigserial, bigint, text, integer, numeric, boolean,
   timestamp, primaryKey, uuid, date, jsonb, index,
 } from 'drizzle-orm/pg-core';
-import type { MealItem } from '../../shared/food.js';
+import type { FoodReference, IsraelPortion, MealItem } from '../../shared/food.js';
+
+export const israelFoodCatalog = pgTable('israel_food_catalog', {
+  code: integer('code').primaryKey(),
+  sourceName: text('source_name').notNull(),
+  nutrients: jsonb('nutrients').$type<Omit<FoodReference,'name'|'fdcId'|'israelCode'>>().notNull(),
+  portions: jsonb('portions').$type<IsraelPortion[]>().notNull(),
+});
 
 export const users = pgTable('users', {
   id:           bigserial('id', { mode: 'number' }).primaryKey(),

@@ -5,7 +5,8 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { mealDate, mealInput } from '../../shared/food.js';
 import { db } from '../db/client.js';
-import { foodMeals } from '../db/schema.js';
+import { foodMeals, israelFoodCatalog } from '../db/schema.js';
+import { catalogFoods } from '../../shared/israelCatalog.js';
 import { requireAuth } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { listPortions, searchFoods } from '../services/foodSearch.js';
@@ -18,6 +19,9 @@ const app = new Hono<AppEnv>();
 app.use('/food/*', requireAuth);
 const mealId = zValidator('param', z.object({ id: z.string().uuid() }));
 const fields = { id: foodMeals.id, name: foodMeals.name, date: foodMeals.date, items: foodMeals.items };
+
+app.get('/food/israel', async c => process.env.ISRAEL_FOOD_PILOT === '1'
+  ? c.json(catalogFoods(await db.select().from(israelFoodCatalog))) : c.notFound());
 
 app.post('/food/plate', rateLimit({ key: 'food-plate', max: 4, windowMs: 60_000 }),
   bodyLimit({ maxSize: 4 * Math.ceil(MAX_PLATE_BYTES / 3) + 128, onError: c => c.json({ error: 'plate too large' }, 413) }),

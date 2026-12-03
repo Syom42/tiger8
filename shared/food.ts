@@ -4,6 +4,7 @@ export const mealDate = z.string().date();
 export const foodReference = z.object({
   name: z.string().trim().min(1).max(300),
   fdcId: z.number().int().positive().nullable(),
+  israelCode: z.number().int().positive().optional(),
   kcal100: z.number().finite().min(0).max(1000),
   protein100: z.number().finite().min(0).max(100),
   carb100: z.number().finite().min(0).max(100).optional(),
@@ -23,6 +24,8 @@ export type FoodReference = z.infer<typeof foodReference>;
 export type MealItem = z.infer<typeof mealItem>;
 export type MealInput = z.infer<typeof mealInput>;
 export type HouseholdPortion = { label: string; grams: number };
+export type IsraelPortion = HouseholdPortion & { unit: number };
+export type IsraelFood = FoodReference & { israelCode: number; sourceName: string; portions: IsraelPortion[] };
 export type Meal = MealInput & { id: string };
 
 export function portionNutrient(items: MealItem[], field: 'carb100' | 'fat100' | 'fiber100') {
