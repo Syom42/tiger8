@@ -193,6 +193,6 @@ export function FoodScreen() {
           <Btn variant="ghost" disabled={deleting} onClick={() => void erase(meal)}>מחיקה</Btn></div></Card>;
     })}
     <details className="text-xs text-muted-foreground"><summary className="cursor-pointer py-3">על הערכים התזונתיים</summary>
-      החישוב מבוסס על הכמות ואופן ההכנה, לפי תווית האריזה, <a href="https://data.gov.il/dataset/nutrition-database" target="_blank" rel="noreferrer" className="underline">מאגר התזונה הלאומי הישראלי של משרד הבריאות</a>.</details>
+      החישוב מבוסס על הכמות ואופן ההכנה, לפי תווית האריזה או לפי <a href="https://data.gov.il/he/datasets/ministry-health/nutrition-database" target="_blank" rel="noreferrer" className="underline">מאגר התזונה הלאומי הישראלי של משרד הבריאות</a>.</details>
   </div>;
 }
