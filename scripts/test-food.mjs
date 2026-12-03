@@ -96,6 +96,16 @@ test('plate route accepts only bounded inline JPEGs and bounded ingredient sugge
   assert.deepEqual(plateResult.parse({foods:[]}),{foods:[]});
 });
 
+test('household measures read naturally in Hebrew without dropping qualifiers or doubling quantities', async () => {
+  const {measureLabel} = await vite.ssrLoadModule('/src/features/food/measureLabel.ts');
+  assert.equal(measureLabel('1 cup', 1.5), 'כוס וחצי');
+  assert.equal(measureLabel('1 tbsp', 0.5), 'חצי כף');
+  assert.equal(measureLabel('1/2 cup, chopped', 2), 'כוס (קצוץ)');
+  assert.equal(measureLabel('1 large', 1), 'יחידה גדולה');
+  assert.equal(measureLabel('1 oz yields', 1), null);
+  assert.equal(measureLabel('Quantity not specified', 1), null);
+});
+
 test('household portions retain the USDA quantity and unit rather than assuming one serving', () => {
   assert.deepEqual(normalizePortions({foodPortions:[
     {amount:'3', measureUnit:{name:'undetermined'},modifier:'oz',gramWeight:'85'},

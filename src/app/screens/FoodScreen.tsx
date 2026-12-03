@@ -5,7 +5,7 @@ import { PlateCapture } from "../components/PlateCapture";
 import { PortionPicker } from "../components/PortionPicker";
 import { lookupFoods, loadMeals, removeMeal, saveMeal, translateIngredient } from "../../features/food/api";
 import { foodCompletions, foodSearchTerm, localDay, resolveFoodTranslation, splitMeal, suggestedFood } from "../../features/food/portions";
-import { foodChoices, matchingPreparation, referenceQuery } from "../../features/food/foodChoices";
+import { foodChoices, foodResultLabel, matchingPreparation, referenceQuery } from "../../features/food/foodChoices";
 import { mealInput, mealItem, nutritionTotal, portionNutrient, type FoodReference, type Meal, type MealItem } from "../../../shared/food";
 
 const field = "w-full min-w-0 min-h-11 rounded border border-border bg-input-background px-3 text-foreground";
@@ -73,16 +73,16 @@ function IngredientMatch({ line, onSearch, onTranslate, onSelect, onManual }: {
     </fieldset>}
     {line.parentFood && <Btn variant="ghost" onClick={() => { if (line.parentFood) onSearch(line.parentFood.name, line.parentFood.query); setEditing(false); }}>חזרה לבחירת סוג</Btn>}
     {choose && <details open={choices.length === 0 || undefined}>
-      <summary className="cursor-pointer py-2 text-sm">{choices.length ? "הצגת רשומות נוספות ממאגר USDA (באנגלית)" : "תוצאות החיפוש"}</summary>
+      <summary className="cursor-pointer py-2 text-sm">{choices.length ? "אפשרויות נוספות" : "תוצאות החיפוש"}</summary>
       <label className="block text-sm font-medium">איזה מזון מתאים?
       <select className={`${field} mt-1`} value={line.selected?.fdcId ?? ""} onChange={event => {
         const food = line.matches.find(m => m.fdcId === Number(event.target.value));
         if (food) { onSelect(food); setEditing(false); }
       }}>
         <option value="" disabled>בחירת סוג מהרשימה</option>
-        {line.matches.map(m => <option dir="auto" key={m.fdcId} value={m.fdcId!}>{m.name}</option>)}
+        {line.matches.map(m => <option dir="auto" key={m.fdcId} value={m.fdcId!}>{foodResultLabel(m.name)}</option>)}
       </select></label></details>}
-    {choices.length === 1 && line.searched && !line.selected && line.matches.length > 0 && !line.translated && <p role="status" className="text-sm">לא נמצאה התאמה מדויקת. אפשר לבחור סוג אחר או לבדוק את הרשומות באנגלית.</p>}
+    {choices.length === 1 && line.searched && !line.selected && line.matches.length > 0 && !line.translated && <p role="status" className="text-sm">לא נמצאה התאמה מדויקת. אפשר לבחור מזון דומה מתוך האפשרויות הנוספות.</p>}
     {!line.lookupError && line.searched && !line.matches.length && <p role="status" className="text-sm">לא נמצאה התאמה. אפשר לנסות שם אחר או להעתיק ערכים מהאריזה.</p>}
     {editing ? <form className="space-y-2" onSubmit={event => { event.preventDefault(); find(); }}>
       <label className="block text-sm font-medium">מה שם המזון?

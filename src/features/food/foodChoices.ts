@@ -1,6 +1,9 @@
 import preparations from './data/preparations.json';
 
 export const preparationLabels = new Map(preparations.map(p => [p.label, p.reference]));
+const description = (s: string) => s.trim().toLowerCase().replace(/ \(includes foods for usda's food distribution program\)$/, '');
+const referenceLabels = new Map(preparations.map(p => [description(p.reference), p.label]));
+export const foodResultLabel = (name: string) => referenceLabels.get(description(name)) ?? name;
 
 export function foodChoices(query: string) {
   const key = query.trim().toLowerCase();
@@ -15,6 +18,5 @@ export function referenceQuery(query: string) {
 export function matchingPreparation<T extends { name: string }>(query: string, matches: T[]) {
   const [choice, other] = foodChoices(query);
   // SR Legacy sometimes appends a distribution-program note, not a different preparation.
-  const description = (s: string) => s.trim().toLowerCase().replace(/ \(includes foods for usda's food distribution program\)$/, '');
   return choice && !other ? matches.find(m => description(m.name) === description(choice.reference)) ?? null : null;
 }
