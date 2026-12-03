@@ -3,8 +3,8 @@ import type { IsraelFood } from "../../../shared/food";
 import { findIsraelFoods } from "../../../shared/israelCatalog";
 import { Btn } from "./ui";
 
-export function IsraelFoodPicker({ foods,onPick }: {foods:IsraelFood[];onPick:(food:IsraelFood,displayName?:string)=>void}) {
-  const [text,setText]=useState("");
+export function IsraelFoodPicker({ foods,onPick,initialText="" }: {foods:IsraelFood[];onPick:(food:IsraelFood,displayName?:string)=>void;initialText?:string}) {
+  const [text,setText]=useState(initialText);
   const matches=findIsraelFoods(foods,text);
   const rice=/בסמטי|basmati/i.test(text) ? foods.find(f=>f.israelCode===2721) : undefined;
   return <section className="space-y-2"><label className="block text-sm font-medium">הוספת מזון מהמאגר הישראלי

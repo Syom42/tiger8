@@ -9,9 +9,7 @@ import { foodMeals, israelFoodCatalog } from '../db/schema.js';
 import { catalogFoods } from '../../shared/israelCatalog.js';
 import { requireAuth } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
-import { listPortions, searchFoods } from '../services/foodSearch.js';
 import { inspectPlate, plateInput } from '../services/plate.js';
-import { translateFood } from '../services/foodTranslation.js';
 import { MAX_PLATE_BYTES } from '../../shared/plate.js';
 import type { AppEnv } from '../types.js';
 
@@ -31,22 +29,6 @@ app.post('/food/plate', rateLimit({ key: 'food-plate', max: 4, windowMs: 60_000 
     c.header('Cache-Control', 'no-store');
     return c.json(await inspectPlate(c.req.valid('json').image, c.req.raw.signal));
   });
-
-app.post('/food/translate', rateLimit({ key: 'food-translate', max: 8, windowMs: 60_000 }),
-  zValidator('json', z.object({ text: z.string().trim().min(1).max(1200) })), async c => {
-    c.header('Cache-Control', 'no-store');
-    return c.json(await translateFood(c.req.valid('json').text));
-  });
-
-app.post('/food/search', rateLimit({ key: 'food-search', max: 12, windowMs: 60_000 }),
-  zValidator('json', z.object({ queries: z.array(z.string().trim().min(2).max(100)).min(1).max(6) })), async c => {
-    const queries = [...new Set(c.req.valid('json').queries)];
-    return c.json(await Promise.all(queries.map(async query => ({ query, foods: await searchFoods(query) }))));
-  });
-
-app.get('/food/portions/:id', rateLimit({ key: 'food-portions', max: 20, windowMs: 60_000 }),
-  zValidator('param', z.object({ id: z.string().regex(/^[1-9]\d{0,9}$/) })), async c =>
-    c.json(await listPortions(c.req.valid('param').id)));
 
 app.get('/food/meals', zValidator('query', z.object({ date: mealDate })), async c =>
   c.json(await db.select(fields).from(foodMeals)

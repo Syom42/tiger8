@@ -91,7 +91,8 @@ test('plate route accepts only bounded inline JPEGs and bounded ingredient sugge
   assert.equal(plateInput.safeParse({image:'data:image/jpeg;base64,'+Buffer.from('not a photo').toString('base64')}).success,false);
   assert.equal(plateInput.safeParse({image:'data:image/jpeg;base64,'+'A'.repeat(1_000_004)}).success,false);
   const candidate = {label:'אורז',query:'rice cooked',grams:190,kcal:300};
-  assert.deepEqual(plateResult.parse({foods:[candidate]}),{foods:[{label:'אורז',query:'rice cooked'}]});
+  assert.deepEqual(plateResult.parse({foods:[candidate]}),{foods:[{label:'אורז'}]});
+  assert.equal(plateResult.safeParse({foods:[{label:'rice'}]}).success,false);
   assert.equal(plateResult.safeParse({foods:Array(7).fill(candidate)}).success,false);
   assert.deepEqual(plateResult.parse({foods:[]}),{foods:[]});
 });

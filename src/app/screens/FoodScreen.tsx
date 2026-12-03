@@ -1,16 +1,13 @@
 import { useEffect, useState } from "react";
-import { Camera, Check, PencilLine, Utensils, Plus, Trash2 } from "lucide-react";
+import { Camera, PencilLine, Utensils, Plus, Trash2 } from "lucide-react";
 import { Btn, Card, EmptyState, JournalTitle, SectionLabel } from "../components/ui";
 import { PlateCapture } from "../components/PlateCapture";
-import { PortionPicker } from "../components/PortionPicker";
 import { IsraelFoodPicker, IsraelQuantity } from "../components/IsraelFoodPicker";
-import { lookupFoods, loadIsraelFoods, loadMeals, removeMeal, saveMeal, translateIngredient } from "../../features/food/api";
-import { foodCompletions, foodSearchTerm, localDay, resolveFoodTranslation, splitMeal, suggestedFood } from "../../features/food/portions";
-import { foodChoices, foodResultLabel, matchingPreparation, referenceQuery } from "../../features/food/foodChoices";
+import { loadIsraelFoods, loadMeals, removeMeal, saveMeal } from "../../features/food/api";
+import { localDay, splitMeal } from "../../features/food/portions";
 import { mealInput, mealItem, nutritionTotal, portionNutrient, type FoodReference, type IsraelFood, type Meal, type MealItem } from "../../../shared/food";
 
 const field = "w-full min-w-0 min-h-11 rounded border border-border bg-input-background px-3 text-foreground";
-const israelPilotEnabled = import.meta.env.VITE_ISRAEL_FOOD_PILOT === "1";
 const fmt = (n: number, digits = 0) => n.toLocaleString("he-IL", { maximumFractionDigits: digits });
 const errorText = (e: unknown) => e instanceof Error && !(e instanceof TypeError) ? e.message : "לא ניתן להתחבר. בדוק את החיבור ונסה שוב.";
 type Line = {
@@ -43,70 +40,6 @@ function NutritionDetails({ items }: { items: MealItem[] }) {
     })}</dl></details>;
 }
 
-function FoodSuggestions({ text, onPick, maxLength }: { text: string; onPick: (value: string) => void; maxLength: number }) {
-  const options = foodCompletions(text).filter(o => o.value.length <= maxLength);
-  return options.length ? <div role="group" aria-label="השלמת שם מזון" className="flex flex-wrap gap-2">
-    {options.map(o => <Btn key={o.label} type="button" variant="outline" onClick={() => onPick(o.value)}>{o.label}</Btn>)}
-  </div> : null;
-}
-
-function IngredientMatch({ line, onSearch, onTranslate, onSelect, onManual }: {
-  line: Line; onSearch: (name: string, query: string) => void; onTranslate: (name: string) => void; onSelect: (food: FoodReference) => void; onManual: () => void;
-}) {
-  const [editing, setEditing] = useState(!line.query);
-  const [draft, setDraft] = useState(line.displayName ?? line.original);
-  const term = foodSearchTerm(draft);
-  const searchTerm = draft.trim() === (line.displayName ?? line.original) && line.query ? line.query : term;
-  const needsTranslation = /[\u05d0-\u05ea]/.test(editing ? searchTerm : line.query);
-  const choices = foodChoices(line.query);
-  const refine = choices.length > 1 && !line.selected;
-  const choose = line.matches.length > 0 && (!line.selected || editing);
-  function find() {
-    if (!needsTranslation && (searchTerm.length < 2 || searchTerm.length > 100)) return;
-    setEditing(false);
-    if (needsTranslation) onTranslate(draft.trim());
-    else onSearch(draft.trim(), searchTerm);
-  }
-  return <div className="space-y-2">
-    {line.lookupError && <p role="alert" className="text-sm text-destructive">{line.lookupError}</p>}
-    {line.translated && !line.selected && <p className="text-sm text-muted-foreground">תרגום מוצע: <bdi>{line.query}</bdi>. בדקו שהוא מתאים למה שאכלתם.</p>}
-    {refine && !editing && <fieldset className="space-y-2"><legend className="text-sm font-medium">מה מתאים למה שאכלת?</legend>
-      <div className="flex flex-wrap gap-2">{choices.map(p => <Btn key={p.reference} variant="outline" onClick={() => onSearch(p.label, p.reference)}>{p.label}</Btn>)}</div>
-    </fieldset>}
-    {line.parentFood && <Btn variant="ghost" onClick={() => { if (line.parentFood) onSearch(line.parentFood.name, line.parentFood.query); setEditing(false); }}>חזרה לבחירת סוג</Btn>}
-    {choose && <details open={choices.length === 0 || undefined}>
-      <summary className="cursor-pointer py-2 text-sm">{choices.length ? "אפשרויות נוספות" : "תוצאות החיפוש"}</summary>
-      <label className="block text-sm font-medium">איזה מזון מתאים?
-      <select className={`${field} mt-1`} value={line.selected?.fdcId ?? ""} onChange={event => {
-        const food = line.matches.find(m => m.fdcId === Number(event.target.value));
-        if (food) { onSelect(food); setEditing(false); }
-      }}>
-        <option value="" disabled>בחירת סוג מהרשימה</option>
-        {line.matches.map(m => <option dir="auto" key={m.fdcId} value={m.fdcId!}>{foodResultLabel(m.name)}</option>)}
-      </select></label></details>}
-    {choices.length === 1 && line.searched && !line.selected && line.matches.length > 0 && !line.translated && <p role="status" className="text-sm">לא נמצאה התאמה מדויקת. אפשר לבחור מזון דומה מתוך האפשרויות הנוספות.</p>}
-    {!line.lookupError && line.searched && !line.matches.length && <p role="status" className="text-sm">לא נמצאה התאמה. אפשר לנסות שם אחר או להעתיק ערכים מהאריזה.</p>}
-    {editing ? <form className="space-y-2" onSubmit={event => { event.preventDefault(); find(); }}>
-      <label className="block text-sm font-medium">מה שם המזון?
-        <input dir="auto" maxLength={100} className={`${field} mt-1`} value={draft} placeholder="למשל: תפוז" onChange={e => setDraft(e.target.value)} />
-      </label>
-      <FoodSuggestions text={draft} onPick={setDraft} maxLength={100}/>
-      {needsTranslation && <p className="text-xs text-muted-foreground">בלחיצה, שם המזון יישלח לתרגום חיצוני.</p>}
-      <div className="flex flex-wrap gap-2"><Btn type="submit" variant="outline" disabled={!draft.trim() || (!needsTranslation && (searchTerm.length < 2 || searchTerm.length > 100))}>{needsTranslation ? "תרגום והתאמה" : "חיפוש"}</Btn>
-        {line.query && <Btn variant="ghost" onClick={() => setEditing(false)}>סגירה</Btn>}</div>
-    </form> : <div className="flex flex-wrap items-center gap-x-3">
-      {line.selected && <span className="inline-flex items-center gap-1 text-sm text-muted-foreground"><Check className="size-4 text-primary" aria-hidden="true"/> ערכים זמינים{choices.length === 1 && matchingPreparation(line.query, [line.selected]) ? ` · ${choices[0].label}` : ""}</span>}
-      {line.selected && <span className="text-sm">{fmt(line.selected.kcal100)} קק״ל · {fmt(line.selected.protein100,1)} גרם חלבון ל־100 גרם</span>}
-      {(!refine && !line.selected && !line.matches.length && line.query) && (needsTranslation ? <div className="space-y-1">
-        <p className="text-xs text-muted-foreground">אפשר לתרגם את התיאור הזה בלי לכתוב באנגלית. רק בלחיצה הוא יישלח לתרגום חיצוני.</p>
-        <Btn variant="outline" onClick={() => onTranslate(line.original)}>תרגום והתאמה</Btn>
-      </div> : <Btn variant="outline" onClick={() => onSearch(line.displayName ?? line.original, line.query)}>{line.lookupError || line.searched ? "לנסות שוב" : "מציאת ערכים"}</Btn>)}
-      <button type="button" className="min-h-11 text-sm font-semibold text-primary" onClick={() => { setDraft(line.displayName ?? line.original); setEditing(true); }}>{line.selected ? "שינוי המזון" : refine ? "סוג אחר / חיפוש בשם אחר" : "חיפוש בשם אחר"}</button>
-    </div>}
-    {(!line.selected || editing) && <button type="button" className="min-h-11 text-sm text-primary underline underline-offset-4" onClick={onManual}>הזנת ערכים מהאריזה</button>}
-  </div>;
-}
-
 function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
   date: string; meal: Meal | null; startPhoto: boolean; onSaved: (meal: Meal) => void; onCancel: () => void;
 }) {
@@ -117,12 +50,11 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [photoMode, setPhotoMode] = useState(startPhoto);
-  const [external,setExternal] = useState(!israelPilotEnabled || startPhoto);
+  const [external,setExternal] = useState(startPhoto);
   const [catalog,setCatalog] = useState<IsraelFood[] | null>(null);
   const [catalogError,setCatalogError] = useState("");
   const [attempt,setAttempt] = useState(0);
   useEffect(()=>{
-    if (!israelPilotEnabled) return;
     const controller=new AbortController();
     setCatalogError("");
     loadIsraelFoods(controller.signal).then(result=>{if (!controller.signal.aborted) setCatalog(result);})
@@ -133,52 +65,11 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
   const items = lines.flatMap(l => { const item = confirmed(l); return item ? [item] : []; });
   const totals = nutritionTotal(items);
 
-  async function search(rows: Line[]) {
-    rows = rows.filter(r => foodChoices(r.query).length <= 1).slice(0, 6);
-    const queries = [...new Set(rows.map(r => referenceQuery(r.query.trim())))];
-    if (!queries.length) return;
-    const keys = new Set(rows.map(r => r.key));
-    setLines(old => old.map(l => keys.has(l.key) ? { ...l, lookupError: undefined } : l));
-    setBusy(true); setMessage("");
-    try {
-      const found = await lookupFoods(queries);
-      setLines(old => old.map(line => {
-        if (!keys.has(line.key)) return line;
-        const matches = found.find(f => f.query === referenceQuery(line.query.trim()))?.foods ?? [];
-        const exact = matchingPreparation(line.query, matches);
-        return { ...line, matches, selected: line.translated ? null : exact ?? suggestedFood(line.query, matches), searched: true };
-      }));
-    } catch (e) {
-      setLines(old => old.map(l => keys.has(l.key) ? { ...l, lookupError: errorText(e) } : l));
-    } finally { setBusy(false); }
-  }
-  async function describe() {
-    const portions = splitMeal(text);
-    if (!portions.length || portions.length > 20) { setMessage("יש להזין בין 1 ל־20 מרכיבים."); return; }
-    const next = portions.map(p => ({ ...blank(), ...p }));
-    setLines(next); setMessage("");
-    // Unknown Hebrew stays local until the user chooses translation.
-    await search(next.filter(p => p.recognized));
-  }
-  async function translate(line: Line, source: string) {
-    if (source !== line.original) update(line.key, {
-      original:source, displayName:source, query:foodSearchTerm(source), selected:null, matches:[], searched:false, lookupError:undefined,
-    });
-    setBusy(true); setMessage("");
-    try {
-      const translated = await translateIngredient(source);
-      if (lines.length - 1 + translated.length > 20) {
-        update(line.key,{ lookupError:"יש מקום לעד 20 מרכיבים בארוחה." }); return;
-      }
-      const suggestions = translated.map(f => resolveFoodTranslation(f.source, f.query));
-      const next = suggestions.map(f => ({ ...blank(), original:f.original, displayName:f.displayName, hint:f.hint,
-        query:f.query ?? f.original, translated:f.needsReview,
-        grams:suggestions.length === 1 && source === line.original && line.grams ? line.grams : f.grams,
-        lookupError:f.query ? undefined : 'המזון לא זוהה. אפשר לשנות את השם או להזין ערכים מהאריזה.' }));
-      setLines(old => old.flatMap(l => l.key === line.key ? next : [l]));
-      await search(next.filter((_, i) => suggestions[i].query !== null));
-    } catch (e) { update(line.key,{ lookupError:errorText(e) }); }
-    finally { setBusy(false); }
+  function describe() {
+    const parts = splitMeal(text);
+    if (!parts.length || parts.length > 20) { setMessage("יש להזין בין 1 ל־20 מרכיבים."); return; }
+    setLines(parts.map(p => ({ ...blank(), original:p.displayName ?? p.original, grams:p.hint ? "" : p.grams })));
+    setMessage("");
   }
   async function submit() {
     const input = mealInput.safeParse({ name, date, items });
@@ -193,23 +84,22 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
     <p className="journal-kicker">{meal ? "רשומה קיימת" : lines.length ? "שלב 2 / בדיקה" : "שלב 1 / תיעוד"}</p>
     <h2 className="font-bold text-lg">{meal ? "עריכת ארוחה" : lines.length ? "נבדוק מה נכנס לארוחה" : photoMode ? "ארוחה מצולמת" : "מה אכלת?"}</h2>
     <fieldset disabled={busy} className="min-w-0 space-y-4">
-      {israelPilotEnabled && !external && <>
+      {!external && <>
         {catalogError ? <div role="alert">{catalogError} <Btn variant="outline" onClick={()=>setAttempt(a=>a+1)}>לנסות שוב</Btn></div>
           : !catalog ? <p role="status">טוען את המאגר הישראלי…</p> : lines.length<20 && <IsraelFoodPicker foods={catalog} onPick={(food,label=food.name)=>{
             setLines(old=>[...old,{...blank(),original:label,displayName:label,query:food.name,selected:food}]);
           }}/>}
-        {!lines.length && <Btn variant="ghost" onClick={()=>setExternal(true)}>תיאור חופשי או חיפוש מחוץ למאגר הישראלי</Btn>}
+        {!lines.length && <Btn variant="ghost" onClick={()=>setExternal(true)}>תיאור ארוחה במילים</Btn>}
       </>}
-      {israelPilotEnabled && external && <Btn variant="ghost" onClick={()=>{setExternal(false);setPhotoMode(false);}}>למאגר המזונות הישראלי</Btn>}
+      {external && <Btn variant="ghost" onClick={()=>{setExternal(false);setPhotoMode(false);}}>למאגר המזונות הישראלי</Btn>}
       {external && !lines.length && (photoMode ? <PlateCapture onText={() => setPhotoMode(false)} onConfirm={foods => {
-        const next = foods.map(f => ({ ...blank(), original:f.label, displayName:f.label, query:f.query }));
+        const next = foods.map(f => ({ ...blank(), original:f.label, displayName:f.label, query:f.label }));
         setPhotoMode(false); setLines(next);
-        void search(next);
+        setExternal(false);
       }} /> : <div className="space-y-2">
         <label className="block text-sm">תיאור הארוחה<textarea dir="auto" className={`${field} py-2`} rows={2} maxLength={1200} value={text} onChange={e => setText(e.target.value)} placeholder="למשל: אכלתי שתי ביצים קשות עם פרוסת לחם מלא" /></label>
-        <FoodSuggestions text={text} onPick={setText} maxLength={1200}/>
         <p className="text-xs text-muted-foreground">אפשר לכתוב במשפט אחד, ולהוסיף כמויות בהמשך.</p>
-        <Btn disabled={!text.trim()} onClick={() => void describe()}>הערכת ארוחה</Btn>
+        <Btn disabled={!text.trim()} onClick={() => describe()}>הערכת ארוחה</Btn>
         <Btn variant="ghost" onClick={() => setPhotoMode(true)}><Camera size={16}/>במקום להקליד, לצלם</Btn>
       </div>)}
         {lines.map((l, index) => <section key={l.key} className="rounded-lg border border-border bg-background p-3 sm:p-4 space-y-3">
@@ -219,21 +109,18 @@ function MealEditor({ date, meal, startPhoto, onSaved, onCancel }: {
         {l.selected?.israelCode && !l.manual ? <div className="text-sm space-y-1">
           <p>מקור: משרד הבריאות · {catalog?.find(f=>f.israelCode===l.selected?.israelCode)?.sourceName ?? l.selected.name}</p>
           <p>{fmt(l.selected.kcal100)} קק״ל · {fmt(l.selected.protein100,1)} גרם חלבון ל־100 גרם</p>
-        </div> : !l.manual ? <IngredientMatch line={l} onTranslate={source => void translate(l,source)} onSelect={food => update(l.key,{selected:food})}
-          onSearch={(name, query) => {
-            const parentFood = foodChoices(l.query).some(p => p.reference === query) && foodChoices(l.query).length > 1
-              ? { name:l.displayName ?? l.original, query:l.query } : query === l.query ? l.parentFood : undefined;
-            const next = { ...l, original:name, displayName:name, query, parentFood, lookupError:undefined, translated:l.translated && l.query === query, selected:null, matches:[], searched:false };
-            update(l.key, next); void search([next]);
-          }} onManual={() => update(l.key, { manual:true, lookupError:undefined })}/> : <>
+        </div> : !l.manual ? <div className="space-y-2">
+          {l.selected && <p>ערכים שמורים מהרשומה המקורית</p>}
+          {catalog && <IsraelFoodPicker foods={catalog} initialText={l.original} onPick={(food,label=food.name)=>update(l.key,{original:label,displayName:label,selected:food,hint:""})}/>}
+          <Btn variant="ghost" onClick={()=>update(l.key,{manual:true,selected:null,kcal:"",protein:""})}>הזנת ערכים מהאריזה</Btn>
+        </div> : <>
           <label className="block text-sm">שם המזון מהתווית<input dir="auto" className={field} maxLength={300} value={l.original} onChange={e => update(l.key, { original: e.target.value })} /></label>
           <div className="grid grid-cols-2 gap-2">{(["kcal", "protein"] as const).map(k => <label key={k} className="text-sm">{k === "kcal" ? "קק״ל ל־100 גרם" : "חלבון (ג׳) ל־100 גרם"}
             <input type="number" dir="ltr" step="any" min="0" max={k === "kcal" ? 1000 : 100} className={field} value={l[k]} onChange={e => update(l.key, {[k]:e.target.value})} /></label>)}</div>
-          <Btn variant="ghost" onClick={() => update(l.key, { manual: false, query:foodSearchTerm(l.original), selected: null, matches: [], searched: false })}>בחירה מרשימת המזונות</Btn>
+          <Btn variant="ghost" onClick={() => update(l.key, { manual: false, selected: null, matches: [], searched: false })}>בחירה מרשימת המזונות</Btn>
         </>}
         <label className="block border-t border-border pt-3 text-sm font-semibold">כמה אכלת?
           <span className="mt-1 flex items-center gap-2"><input aria-label="משקל המנה (גרם)" type="number" dir="ltr" step="any" min="0.01" max="5000" inputMode="decimal" className="w-28 min-h-11 rounded border border-border bg-input-background px-2 text-center" placeholder="כמות" value={l.grams} onChange={e => update(l.key, { grams: e.target.value, hint:"" })} /><span>גרם</span></span></label>
-        {!l.manual && l.selected?.fdcId && <PortionPicker key={l.selected.fdcId} id={l.selected.fdcId} suggest={!l.grams} onPick={(grams,hint) => update(l.key,{ grams:String(grams),hint })}/>}
         {!l.manual && catalog?.filter(f=>f.israelCode===l.selected?.israelCode).map(food=><IsraelQuantity key={food.israelCode} food={food} onPick={(grams,hint)=>update(l.key,{grams:String(grams),hint})}/>)}
         {l.grams && (Number(l.grams) <= 0 || Number(l.grams) > 5000) ? <p className="text-sm text-destructive">יש להזין כמות גדולה מאפס ועד 5,000 גרם.</p> : l.hint && <small className="block text-muted-foreground">{l.hint}</small>}
         {l.manual && (Number(l.kcal) > 1000 || Number(l.kcal) < 0 || Number(l.protein) > 100 || Number(l.protein) < 0) && <p className="text-sm text-destructive">בדוק את התווית: הטווח ל־100 גרם הוא 0–1,000 קק״ל ו־0–100 גרם חלבון.</p>}
@@ -306,6 +193,6 @@ export function FoodScreen() {
           <Btn variant="ghost" disabled={deleting} onClick={() => void erase(meal)}>מחיקה</Btn></div></Card>;
     })}
     <details className="text-xs text-muted-foreground"><summary className="cursor-pointer py-3">על הערכים התזונתיים</summary>
-      החישוב מבוסס על הכמות ואופן ההכנה, לפי תווית האריזה, <a href="https://data.gov.il/dataset/nutrition-database" target="_blank" rel="noreferrer" className="underline">מאגר התזונה הלאומי הישראלי של משרד הבריאות</a> או <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noreferrer" className="underline">USDA FoodData Central</a>.</details>
+      החישוב מבוסס על הכמות ואופן ההכנה, לפי תווית האריזה, <a href="https://data.gov.il/dataset/nutrition-database" target="_blank" rel="noreferrer" className="underline">מאגר התזונה הלאומי הישראלי של משרד הבריאות</a>.</details>
   </div>;
 }
