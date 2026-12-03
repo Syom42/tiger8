@@ -1,85 +1,38 @@
-// Translation and portion hints only. Nutrition values come from a selected
-// USDA record or a label; unknown preparations and weights stay editable.
-const aliases: Record<string, string> = {
-  'ביצה': 'egg whole', 'ביצים': 'egg whole', 'ביצה קשה': 'egg whole hard-boiled',
-  'ביצים קשות': 'egg whole hard-boiled', 'hard boiled eggs': 'egg whole hard-boiled',
-  'hard-boiled eggs': 'egg whole hard-boiled', 'אורז': 'rice', 'אורז לבן': 'rice white',
-  'אורז מבושל': 'rice white cooked', 'אורז יבש': 'rice white raw',
-  'חזה עוף': 'chicken breast', 'עוף': 'chicken', 'טופו': 'tofu',
-  'לחם': 'bread', 'לחם מלא': 'whole wheat bread', 'שמן זית': 'olive oil',
-  'תפוז': 'orange', 'תפוזים': 'orange', 'תפוז טרי': 'orange', orange: 'orange', oranges: 'orange',
-  'חלב': 'milk', 'יוגורט': 'yogurt', 'בננה': 'banana', 'תפוח': 'apple',
-  'טחינה': 'sesame tahini', 'חומוס': 'hummus', 'טונה': 'tuna',
-  'אבוקדו': 'avocado', 'שיבולת שועל': 'oats', 'שיבולת שועל מבושלת': 'oatmeal cooked',
-  'גבינה לבנה': 'white cheese', 'גבינת קוטג׳': 'cottage cheese', 'גבינת קוטג': 'cottage cheese',
-  'יוגורט יווני': 'greek yogurt', 'מלפפון': 'cucumber', 'עגבניה': 'tomato', 'עגבנייה': 'tomato',
-  'אורז לבן מבושל': 'white rice cooked', 'ביצים מבושלות': 'egg whole boiled', 'ביצה מבושלת': 'egg whole boiled',
-  'עדשים': 'lentils', 'קוטג׳': 'cottage cheese', 'pita': 'pita bread', 'פיתה': 'pita bread',
-  eggs: 'egg whole', egg: 'egg whole', 'large eggs': 'egg whole', 'large egg': 'egg whole',
-  'olive oil': 'olive oil', bread: 'bread', 'whole wheat bread': 'whole wheat bread',
-  'chicken breast': 'chicken breast', 'cooked rice': 'rice cooked', rice: 'rice', tofu: 'tofu',
-
-  // Grains and breads. Ptitim is pearl pasta, not a synonym for ordinary couscous.
-  'בורגול': 'bulgur', 'בורגול מבושל': 'bulgur cooked', 'בורגול יבש': 'bulgur dry',
-  'קינואה': 'quinoa', 'קינואה מבושלת': 'quinoa cooked', 'קינואה יבשה': 'quinoa uncooked',
-  'פתיתים': 'Israeli couscous', 'פתיתים מבושלים': 'Israeli couscous cooked',
-  'קוסקוס': 'couscous', 'קוסקוס מבושל': 'couscous cooked', 'קוסקוס יבש': 'couscous dry',
-  'כוסמת': 'buckwheat groats', 'כוסמת מבושלת': 'buckwheat groats cooked',
-  'גריסי פנינה': 'barley pearled', 'אורז מלא': 'brown rice', 'אורז מלא מבושל': 'brown rice cooked',
-  'אורז בסמטי': 'basmati rice', 'פסטה': 'pasta', 'פסטה מבושלת': 'pasta cooked',
-  'פסטה יבשה': 'pasta dry', 'פסטה מלאה': 'whole wheat pasta', 'ספגטי': 'spaghetti',
-  'פיתה מלאה': 'whole wheat pita', 'פיתה מחיטה מלאה': 'whole wheat pita',
-  'פיתות': 'pita bread', 'לחם שיפון': 'rye bread', 'לחם מחמצת': 'sourdough bread',
-  'חלה': 'challah bread', 'מצה': 'matzo', 'מצות': 'matzo', 'פריכיות אורז': 'rice cakes',
-
-  // Pulses and spreads: the bean, the prepared spread and its ingredients differ.
-  'גרגירי חומוס': 'chickpeas', 'גרגרי חומוס': 'chickpeas', 'חומוס מבושל': 'chickpeas cooked',
-  'גרגירי חומוס מבושלים': 'chickpeas cooked', 'גרגירי חומוס יבשים': 'chickpeas dry',
-  'ממרח חומוס': 'hummus prepared', 'טחינה גולמית': 'sesame tahini', 'טחינה מוכנה': 'tahini sauce',
-  'פול': 'fava beans', 'פול מבושל': 'fava beans cooked', 'אפונה': 'green peas',
-  'אפונה ירוקה': 'green peas', 'שעועית ירוקה': 'green beans', 'שעועית לבנה': 'white beans',
-  'שעועית שחורה': 'black beans', 'עדשים מבושלות': 'lentils cooked', 'עדשים יבשות': 'lentils dry',
-  'עדשים כתומות': 'red lentils', 'עדשים ירוקות': 'green lentils', 'אדממה': 'edamame',
-
-  // Protein foods, common preparations, dairy and alternatives.
-  'חביתה': 'omelet', 'ביצה מקושקשת': 'scrambled egg', 'ביצים מקושקשות': 'scrambled eggs',
-  'ביצת עין': 'fried egg', 'חלבון ביצה': 'egg white', 'חלבוני ביצה': 'egg whites',
-  'חלמון': 'egg yolk', 'חזה עוף בגריל': 'chicken breast grilled', 'שוק עוף': 'chicken drumstick',
-  'פרגית': 'boneless chicken thigh', 'פרגיות': 'boneless chicken thighs', 'חזה הודו': 'turkey breast',
-  'בשר בקר': 'beef', 'בקר טחון': 'ground beef', 'סלמון': 'salmon', 'סלמון מעושן': 'smoked salmon',
-  'אמנון': 'tilapia', 'דג אמנון': 'tilapia', 'דג מושט': 'tilapia', 'סרדינים': 'sardines',
-  'טרוטה': 'trout', 'פורל': 'trout', 'פורל אפוי': 'trout baked', 'קולרבי': 'kohlrabi', 'כרוב הקלח': 'kohlrabi',
-  'טונה במים': 'tuna canned water', 'טונה בשמן': 'tuna canned oil', 'גבינת פטה': 'feta cheese',
-  'מוצרלה': 'mozzarella cheese', 'גבינת מוצרלה': 'mozzarella cheese', 'ריקוטה': 'ricotta cheese',
-  'לבנה': 'labneh', 'לאבנה': 'labneh', 'חלב סויה': 'soy milk', 'משקה סויה': 'soy milk',
-  'חלב שיבולת שועל': 'oat milk', 'משקה שקדים': 'almond milk', 'אבקת חלבון מי גבינה': 'whey protein powder',
-
-  // Produce, nuts and seeds, including frequent inflections in meal descriptions.
-  'מלפפונים': 'cucumber', 'עגבניות': 'tomato', 'עגבניות שרי': 'cherry tomatoes',
-  'גזר': 'carrot', 'גזרים': 'carrot', 'קישוא': 'zucchini', 'קישואים': 'zucchini',
-  'ברוקולי': 'broccoli', 'כרובית': 'cauliflower', 'כרוב': 'cabbage', 'כרוב אדום': 'red cabbage',
-  'בטטה': 'sweet potato', 'בטטות': 'sweet potato', 'תפוח אדמה': 'potato', 'תפוחי אדמה': 'potatoes',
-  'חציל': 'eggplant', 'חצילים': 'eggplant', 'פלפל אדום': 'red bell pepper', 'גמבה': 'red bell pepper',
-  'תרד': 'spinach', 'חסה': 'lettuce', 'פטריות': 'mushrooms', 'בצל': 'onion',
-  'תפוחים': 'apples', 'בננות': 'bananas', 'אגס': 'pear', 'ענבים': 'grapes',
-  'תותים': 'strawberries', 'אוכמניות': 'blueberries', 'מנגו': 'mango', 'אבטיח': 'watermelon',
-  'תמר': 'date fruit', 'תמרים': 'dates fruit', 'תמר מג׳הול': 'medjool date',
-  'שקדים': 'almonds', 'אגוזי מלך': 'walnuts', 'אגוזי קשיו': 'cashews', 'פיסטוקים': 'pistachios',
-  'זרעי צ׳יה': 'chia seeds', 'זרעי פשתן': 'flaxseed', 'גרעיני דלעת': 'pumpkin seeds',
-  'גרעיני חמנייה': 'sunflower seeds', 'חמאת בוטנים': 'peanut butter', 'דבש': 'honey',
-};
+import aliasData from './data/aliases.json';
+import { preparationLabels } from './foodChoices';
+const aliases: Record<string, string> = aliasData;
 export type PortionHint = { original: string; query: string; grams: string; hint: string; recognized: boolean; displayName?: string };
 const normalized = (name: string) => name.normalize('NFKC').replace(/[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]/g, '')
   .replace(/([א-ת])['’]/g, '$1׳').trim().toLowerCase().replace(/\s+/g, ' ');
 export function foodSearchTerm(name: string) {
   const key = normalized(name);
-  return Object.hasOwn(aliases, key) ? aliases[key] : key;
+  return Object.hasOwn(aliases, key) ? aliases[key] : preparationLabels.get(key) ?? key;
 }
 const ingredientStarts = new Set([
   ...Object.keys(aliases).map(name => name.split(' ')[0]),
+  ...Array.from(preparationLabels.keys(), name => name.split(' ')[0]),
   'שתי', 'שני', 'שלוש', 'שלושה', 'כפית', 'כפיות', 'כף', 'כפות', 'פרוסת', 'פרוסות',
 ]);
 const englishQueries = new Set(Object.values(aliases).map(normalized));
+const completionNames = [...new Set([...preparationLabels.keys(), ...Object.keys(aliases)])]
+  .sort((a, b) => a.length - b.length);
+
+export function foodCompletions(text: string) {
+  const words = [...text.matchAll(/[\p{L}\p{M}׳’']+/gu)];
+  if (!words.length || words[words.length - 1].index! + words[words.length - 1][0].length !== text.length) return [];
+  for (const word of words.slice(-6)) {
+    let start = word.index!;
+    let fragment = normalized(text.slice(start));
+    if (fragment.startsWith('ו') && !completionNames.some(n => n.startsWith(fragment))) {
+      start++; fragment = normalized(text.slice(start));
+    }
+    if (fragment.length < 2) continue;
+    const matches = completionNames.filter(name => name !== fragment && name.startsWith(fragment));
+    if (matches.length) return matches.slice(0, 5).map(label => ({ label, value:text.slice(0, start) + label }));
+    if (completionNames.includes(fragment)) return [];
+  }
+  return [];
+}
 
 export function splitMeal(text: string): PortionHint[] {
   const counts: Record<string, number> = { two: 2, one: 1, three: 3, a: 1, an: 1, שתי: 2, שני: 2, שלוש: 3, שלושה: 3 };
@@ -110,7 +63,7 @@ export function splitMeal(text: string): PortionHint[] {
           hint = `הנחת מנה: ${perUnit} גרם ליחידה. אפשר לתקן לפי המשקל בפועל.`;
         }
       }
-      const recognized = Object.hasOwn(aliases, name) || englishQueries.has(name);
+      const recognized = Object.hasOwn(aliases, name) || preparationLabels.has(name) || englishQueries.has(name);
       return { original, query: foodSearchTerm(name), grams, hint, recognized, displayName: name || original };
     });
 }

@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HouseholdPortion } from "../../../shared/food";
 import { lookupPortions } from "../../features/food/api";
 import { Btn } from "./ui";
 
-export function PortionPicker({ id, onPick }: { id: number; onPick: (grams: number, hint: string) => void }) {
+export function PortionPicker({ id, suggest, onPick }: { id: number; suggest: boolean; onPick: (grams: number, hint: string) => void }) {
   const [options, setOptions] = useState<HouseholdPortion[] | null>(null);
   const [multiple, setMultiple] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
-  async function load() {
+  const initiallyMissing = useRef(suggest);
+  const load = useCallback(async () => {
     const ctrl = new AbortController();
     active.current = ctrl;
     setBusy(true); setError("");
@@ -20,7 +20,11 @@ export function PortionPicker({ id, onPick }: { id: number; onPick: (grams: numb
     } catch (e) {
       if (!ctrl.signal.aborted) setError(e instanceof Error && !(e instanceof TypeError) ? e.message : "אין חיבור לחיפוש מידות. אפשר להזין גרמים.");
     } finally { if (!ctrl.signal.aborted) setBusy(false); }
-  }
+  }, [id]);
+  useEffect(() => {
+    if (initiallyMissing.current) void load();
+    return () => active.current?.abort();
+  }, [load]);
   return <div className="space-y-1">
     {options === null ? <Btn variant="outline" disabled={busy} onClick={() => void load()}>{busy ? "טוען מידות…" : "אין משקל? בחירה לפי מידה"}</Btn>
       : !options.length ? <p role="status" className="text-sm text-muted-foreground">למזון הזה אין מידה מוכרת. אפשר להזין משקל משוער בגרמים.</p>

@@ -8,7 +8,8 @@ process.env.GROQ_VISION_MODEL = 'fixture-vision';
 const vite = await createServer({ configFile: false, envDir: false, appType: 'custom',
   optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false, watch: null } });
 after(() => vite.close());
-const { splitMeal, foodSearchTerm, suggestedFood, localDay, resolveFoodTranslation } = await vite.ssrLoadModule('/src/features/food/portions.ts');
+const { splitMeal, foodCompletions, foodSearchTerm, suggestedFood, localDay, resolveFoodTranslation } = await vite.ssrLoadModule('/src/features/food/portions.ts');
+const { foodChoices, referenceQuery, matchingPreparation, preparationLabels } = await vite.ssrLoadModule('/src/features/food/foodChoices.ts');
 const { nutritionTotal, mealInput, portionNutrient } = await vite.ssrLoadModule('/shared/food.ts');
 const { normalizeFoods, normalizePortions } = await vite.ssrLoadModule('/server/services/foodSearch.ts');
 const { plateResult } = await vite.ssrLoadModule('/shared/plate.ts');
@@ -31,6 +32,48 @@ test('bilingual meal parsing scales explicit weights and discloses count assumpt
   ]);
   assert.deepEqual(splitMeal('I had two hard-boiled eggs with rice').map(p => p.grams), ['100','']);
   assert.deepEqual(splitMeal('יוגורט וניל, וכפית שמן זית').map(p => p.original), ['יוגורט וניל','כפית שמן זית']);
+});
+
+test('rice offers Hebrew preparation choices without confusing rice products or dry weights', () => {
+  const options = text => foodChoices(splitMeal(text)[0].query);
+  assert.deepEqual(options('אורז').map(p => p.label), [
+    'אורז לבן מבושל', 'אורז מלא מבושל', 'אורז בסמטי מבושל', 'אורז לבן יבש (לפני בישול)', 'אורז מלא יבש (לפני בישול)',
+  ]);
+  assert.equal(options('אורז יבש').length, 2);
+  assert.ok(options('אורז מבושל').every(p => p.label.endsWith('מבושל')));
+  const [line] = splitMeal('150 גרם אורז מלא מבושל');
+  const rice = { name:'Rice, brown, long-grain, cooked', fdcId:42 };
+  assert.equal(line.grams, '150');
+  assert.equal(referenceQuery(line.query), rice.name);
+  const others = [{name:'Rice, brown, long-grain, raw'}, {name:'Crackers, rice'}];
+  assert.equal(matchingPreparation(line.query, others), null);
+  assert.equal(matchingPreparation(line.query, [...others, rice]), rice);
+  assert.equal(matchingPreparation('rice', [rice]), null);
+  assert.equal(options('פריכיות אורז').length, 0);
+});
+
+test('expanded catalog separates ingredients from spreads and preserves explicit preparations', () => {
+  for (const [label, reference] of preparationLabels) {
+    const lines = splitMeal(`150 גרם ${label}`);
+    assert.deepEqual(lines.map(l => [l.grams, l.recognized, referenceQuery(l.query)]), [['150', true, reference]], label);
+  }
+  const options = text => foodChoices(splitMeal(text)[0].query).map(p => p.reference);
+  assert.ok(options('גרגירי חומוס').every(s => s.startsWith('Chickpeas')));
+  assert.deepEqual(options('ממרח חומוס'), ['Hummus, home prepared', 'Hummus, commercial']);
+  const [pasta, cashews] = splitMeal('150 גרם פסטה מלאה מבושלת וקשיו קלוי ללא מלח');
+  assert.ok(pasta.recognized && cashews.recognized);
+  assert.equal(pasta.grams, '150');
+  const correct = {name:"Pasta, whole-wheat, cooked (Includes foods for USDA's Food Distribution Program)"};
+  assert.equal(matchingPreparation(pasta.query, [{name:'Pasta, whole-wheat, dry'}, correct]), correct);
+  assert.equal(referenceQuery(cashews.query), 'Nuts, cashew nuts, dry roasted, without salt added');
+});
+
+test('autocomplete preserves the rest of the meal, weight and Hebrew conjunction', () => {
+  for (const prefix of ['150 גרם ', 'ביצה, ', 'ביצה ו']) {
+    assert.ok(foodCompletions(prefix + 'אורז מלא מב').some(o => o.value === prefix + 'אורז מלא מבושל'));
+  }
+  assert.deepEqual(foodCompletions('150 גרם '), []);
+  assert.deepEqual(foodCompletions('ביצה, xyz'), []);
 });
 
 test('USDA supplementary nutrients are scaled by portion; a missing field is not zero', () => {
