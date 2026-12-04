@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { User, Edit3, Sun, Moon, Settings, Bell, Scale, Wifi, WifiOff, Check, X, Loader2 } from "lucide-react";
+import { User, Edit3, Sun, Moon, Bell, Wifi, WifiOff, Check, X, Loader2 } from "lucide-react";
 import { cn, Card, Btn, Badge, Toggle, Dialog, JournalTitle } from "../components/ui";
 import { type BootstrapData } from "../../lib/api";
 import { ProfileApiError, saveProfile } from "../../features/profile/api";
+import { remindersEnabled, remindersSupported, setRemindersEnabled } from "../../features/reminders/notifications";
 
 export function ProfileScreen({
   isDark,
@@ -24,16 +25,16 @@ export function ProfileScreen({
   const [goal, setGoal] = useState(data?.profile.goal ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(() => localStorage.getItem("tiger8_notif_enabled") !== "false");
+  const [notificationsEnabled, setNotificationsEnabled] = useState(remindersEnabled);
+  const [reminderNote, setReminderNote] = useState<string | null>(null);
   const latestWeight = data?.weight.at(-1)?.weight;
   const displayName = data?.profile.name || data?.profile.email?.split("@")[0] || "ספורטאי";
+  const canRemind = remindersSupported();
 
-  const toggleNotifications = (enabled: boolean) => {
+  const toggleNotifications = async (enabled: boolean) => {
     setNotificationsEnabled(enabled);
-    localStorage.setItem("tiger8_notif_enabled", String(enabled));
-    if (enabled && "Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission();
-    }
+    const scheduled = await setRemindersEnabled(enabled, data?.supplements ?? []);
+    setReminderNote(enabled && !scheduled ? "ההרשאה להתראות כבויה. אפשר להפעיל אותה בהגדרות המכשיר." : null);
   };
 
   const openEditor = () => {
@@ -118,22 +119,14 @@ export function ProfileScreen({
             action: <Toggle value={isDark} label="מצב לילה" onChange={setIsDark} />,
           },
           {
-            label: "שפה",
-            desc: "עברית (Hebrew)",
-            icon: Settings,
-            action: <Badge variant="muted">עברית</Badge>,
-          },
-          {
-            label: "התראות",
-            desc: notificationsEnabled ? "תזכורות אימון ותוספים פעילות" : "התראות כבויות",
+            label: "תזכורות",
+            desc: !canRemind
+              ? "תזכורות לתוספים ולסוף מנוחה זמינות באפליקציית Android"
+              : reminderNote ?? (notificationsEnabled ? "תוספים בשעה שנקבעה, וסוף מנוחה כשהמסך כבוי" : "התזכורות כבויות"),
             icon: Bell,
-            action: <Toggle value={notificationsEnabled} label="התראות" onChange={toggleNotifications} />,
-          },
-          {
-            label: "יחידות משקל",
-            desc: "קילוגרם",
-            icon: Scale,
-            action: <Badge variant="muted">ק״ג</Badge>,
+            action: canRemind
+              ? <Toggle value={notificationsEnabled} label="תזכורות" onChange={value => void toggleNotifications(value)} />
+              : <Badge variant="muted">באפליקציה</Badge>,
           },
           {
             label: "מצב חיבור",

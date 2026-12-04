@@ -1,13 +1,28 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Flame, Dumbbell, Target, BarChart3, Trophy, Play, Check, Clock,
 } from "lucide-react";
-import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
-} from "recharts";
 import { Card, SectionLabel, Btn, JournalTitle, StatCard, Skeleton, EmptyState } from "../components/ui";
 import type { BootstrapData, Plan } from "../../lib/api";
 import { formatWorkoutDate, summarizeWorkout, weeklyVolume } from "../../features/history/metrics";
+
+// Recharts is ~110 KB gzipped; keep it off the first screen's critical path. Loaded through state,
+// not React.lazy, so returning to this screen never suspends inside a view transition.
+type ChartComponent = typeof import("../components/WeeklyVolumeChart").default;
+let loadedChart: ChartComponent | null = null;
+function useWeeklyVolumeChart() {
+  const [Chart, setChart] = useState<ChartComponent | null>(() => loadedChart);
+  useEffect(() => {
+    if (Chart) return;
+    let active = true;
+    void import("../components/WeeklyVolumeChart").then(module => {
+      loadedChart = module.default;
+      if (active) setChart(() => module.default);
+    });
+    return () => { active = false; };
+  }, [Chart]);
+  return Chart;
+}
 
 export function DashboardScreen({
   onStartPlan, onLibrary,
@@ -23,6 +38,7 @@ export function DashboardScreen({
 }) {
 
   const [selectedDay, setSelectedDay] = useState(() => new Date().getDay());
+  const WeeklyVolumeChart = useWeeklyVolumeChart();
   if (loading) {
     return (
       <div className="p-6 space-y-6 max-w-4xl">
@@ -147,20 +163,8 @@ export function DashboardScreen({
         <div>
           <SectionLabel>נפח שבועי</SectionLabel>
           {volumeChart.length === 0 ? <EmptyState icon={BarChart3} title="אין עדיין נפח" desc="נפח שבועי יופיע אחרי סטים שהושלמו." /> : <Card className="p-4">
-            <div dir="ltr">
-              <ResponsiveContainer width="100%" height={140}>
-                <BarChart data={volumeChart} barSize={18} margin={{ top: 4, right: 4, left: -16, bottom: 0 }}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="week" tick={{ fontSize: 11, fill: "var(--muted-foreground)", fontFamily: "Heebo" }} axisLine={false} tickLine={false} />
-                  <YAxis hide />
-                  <Tooltip
-                    contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, fontFamily: "Heebo", direction: "rtl" }}
-                    formatter={(v: unknown) => [`${((v as number) / 1000).toFixed(1)}K ק״ג`, "נפח"]}
-                    cursor={{ fill: "var(--accent)" }}
-                  />
-                  <Bar dataKey="volume" fill="var(--primary)" radius={[3, 3, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+            <div dir="ltr" className="h-[140px]">
+              {WeeklyVolumeChart ? <WeeklyVolumeChart data={volumeChart} /> : <Skeleton className="h-full w-full" />}
             </div>
           </Card>}
         </div>

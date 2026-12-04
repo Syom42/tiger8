@@ -6,6 +6,7 @@ import { saveWorkout, WorkoutApiError } from "../../features/workouts/api";
 import { type WorkoutExercise, type WorkoutDraft, type WorkoutSet } from "../lib/types";
 import { readStoredValue, writeStoredValue, clearStoredValue, WORKOUT_DRAFT_KEY } from "../lib/storage";
 import { haptic } from "../lib/haptics";
+import { cancelRestEnd, scheduleRestEnd } from "../../features/reminders/notifications";
 
 // Shared column template so the header labels always line up with the cells.
 const SET_GRID = "workout-set-grid";
@@ -101,8 +102,13 @@ export function WorkoutScreen({
       }),
     };
   }));
-  const [restTimer, setRestTimer] = useState<number | null>(draft?.restTimer ?? null);
-  const [elapsed, setElapsed] = useState(draft?.elapsed ?? 0);
+  const [startedAt] = useState(() => draft?.startedAt ?? Date.now() - (draft?.elapsed ?? 0) * 1000);
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(() =>
+    draft?.restEndsAt !== undefined ? draft.restEndsAt : draft?.restTimer != null ? Date.now() + draft.restTimer * 1000 : null);
+  const [now, setNow] = useState(() => Date.now());
+  const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const restTimer = restEndsAt === null ? null : Math.max(0, Math.ceil((restEndsAt - now) / 1000));
+  const startRest = (seconds: number | null) => setRestEndsAt(seconds === null ? null : Date.now() + seconds * 1000);
   const [showExit, setShowExit] = useState(false);
   const [prExercise, setPrExercise] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -112,26 +118,42 @@ export function WorkoutScreen({
   const [adjustingExercise, setAdjustingExercise] = useState<number | null>(null);
 
   useEffect(() => {
-    const t = setInterval(() => setElapsed(s => s + 1), 1000);
-    return () => clearInterval(t);
+    const tick = () => setNow(Date.now());
+    const t = setInterval(tick, 1000);
+    // Timers are throttled in the background; catch up immediately on return.
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
 
   useEffect(() => {
     if (submitted.current) return;
-    writeStoredValue(WORKOUT_DRAFT_KEY, { planId: plan.id, exercises, elapsed, restTimer });
-  }, [elapsed, exercises, plan.id, restTimer]);
+    writeStoredValue(WORKOUT_DRAFT_KEY, {
+      planId: plan.id, exercises, startedAt, restEndsAt,
+      elapsed: Math.floor((Date.now() - startedAt) / 1000),
+      restTimer: restEndsAt === null ? null : Math.max(0, Math.ceil((restEndsAt - Date.now()) / 1000)),
+    } satisfies WorkoutDraft);
+  }, [exercises, plan.id, restEndsAt, startedAt]);
 
   useEffect(() => {
-    if (restTimer === null || restTimer <= 0) {
-      if (restTimer === 0) {
-        haptic("warning");
-        setRestTimer(null);
-      }
+    if (restTimer === 0) {
+      haptic("warning");
+      setRestEndsAt(null);
+    }
+  }, [restTimer]);
+
+  // A system notification covers the end of rest while the phone is locked or another app is open.
+  useEffect(() => {
+    if (restEndsAt === null) {
+      void cancelRestEnd();
       return;
     }
-    const t = setTimeout(() => setRestTimer(s => (s ?? 1) - 1), 1000);
-    return () => clearTimeout(t);
-  }, [restTimer]);
+    const onVisibility = () => void (document.hidden ? scheduleRestEnd(restEndsAt) : cancelRestEnd());
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [restEndsAt]);
 
   const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 
@@ -150,7 +172,7 @@ export function WorkoutScreen({
       const sets = ex.sets.map((s, j) => {
         if (j !== si) return s;
         if (!s.done) {
-          if (shouldStartRest) setRestTimer(ex.restSeconds);
+          if (shouldStartRest) startRest(ex.restSeconds);
           if (ex.pr > 0 && s.weight > ex.pr) {
             setPrExercise(ex.name);
             setTimeout(() => setPrExercise(null), 4000);
@@ -277,8 +299,8 @@ export function WorkoutScreen({
             <p className="text-3xl font-mono tabular-nums font-bold text-primary leading-none">{fmt(restTimer)}</p>
           </div>
           <div className="flex gap-1.5 flex-shrink-0">
-            <Btn variant="ghost" size="lg" onClick={() => setRestTimer(null)}>דלג</Btn>
-            <Btn variant="outline" size="lg" aria-label="התחל מחדש שתי דקות מנוחה" onClick={() => setRestTimer(120)}>
+            <Btn variant="ghost" size="lg" onClick={() => startRest(null)}>דלג</Btn>
+            <Btn variant="outline" size="lg" aria-label="התחל מחדש שתי דקות מנוחה" onClick={() => startRest(120)}>
               <RotateCcw className="w-3 h-3" />
             </Btn>
           </div>

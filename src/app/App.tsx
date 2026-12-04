@@ -1,26 +1,51 @@
-import { useState, useEffect, type ElementType } from "react";
+import { useReducer, useState, useEffect, type ElementType } from "react";
 import { flushSync } from "react-dom";
+import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import {
   LayoutDashboard, Dumbbell, CalendarDays, Clock, Trophy,
   Scale, Pill, User, Bot, Play, Sun, Moon, X, WifiOff, Activity,
   MoreHorizontal, Utensils,
 } from "lucide-react";
 import { ApiError, getBootstrapData, type BootstrapData, type Plan } from "../lib/api";
-import { cn, Btn, Badge, Dialog, JournalMark, ScreenErrorBoundary } from "./components/ui";
+import { cn, Btn, Badge, Card, Dialog, JournalMark, ScreenErrorBoundary, Skeleton } from "./components/ui";
 import { readStoredValue, writeStoredValue, clearStoredValue, BOOTSTRAP_CACHE_KEY, WORKOUT_DRAFT_KEY } from "./lib/storage";
 import { haptic } from "./lib/haptics";
+import { remindersSupported, syncSupplementReminders } from "../features/reminders/notifications";
+import { useAndroidBackButton } from "./lib/useAndroidBackButton";
 import type { Screen, WorkoutDraft } from "./lib/types";
 
 import { DashboardScreen } from "./screens/DashboardScreen";
-import { PlansScreen } from "./screens/PlansScreen";
 import { WorkoutScreen } from "./screens/WorkoutScreen";
-import { HistoryScreen } from "./screens/HistoryScreen";
-import { RecordsScreen } from "./screens/RecordsScreen";
-import { BodyWeightScreen } from "./screens/BodyWeightScreen";
-import { SupplementsScreen } from "./screens/SupplementsScreen";
-import { ProfileScreen } from "./screens/ProfileScreen";
-import { AIScreen } from "./screens/AIScreen";
-import { FoodScreen } from "./screens/FoodScreen";
+
+// Secondary screens load on demand and preload once the first screen is idle. Navigation waits
+// for the module before starting a view transition: suspending mid-transition crashes WebKit.
+const screenLoaders = {
+  plans: () => import("./screens/PlansScreen").then(m => m.PlansScreen),
+  history: () => import("./screens/HistoryScreen").then(m => m.HistoryScreen),
+  records: () => import("./screens/RecordsScreen").then(m => m.RecordsScreen),
+  bodyweight: () => import("./screens/BodyWeightScreen").then(m => m.BodyWeightScreen),
+  supplements: () => import("./screens/SupplementsScreen").then(m => m.SupplementsScreen),
+  profile: () => import("./screens/ProfileScreen").then(m => m.ProfileScreen),
+  ai: () => import("./screens/AIScreen").then(m => m.AIScreen),
+  food: () => import("./screens/FoodScreen").then(m => m.FoodScreen),
+};
+type LazyScreen = keyof typeof screenLoaders;
+const loadedScreens: { [K in LazyScreen]?: Awaited<ReturnType<(typeof screenLoaders)[K]>> } = {};
+const isLazyScreen = (screen: Screen): screen is LazyScreen => screen in screenLoaders;
+
+async function loadScreen(id: LazyScreen) {
+  if (!loadedScreens[id]) (loadedScreens as Record<LazyScreen, unknown>)[id] = await screenLoaders[id]();
+}
+
+function preloadScreens() {
+  const run = () => { for (const id of Object.keys(screenLoaders) as LazyScreen[]) void loadScreen(id).catch(() => undefined); };
+  if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 3000 });
+  else setTimeout(run, 1500);
+}
+
+function ScreenPlaceholder() {
+  return <div role="status" aria-label="טוען…" className="p-6 space-y-4 max-w-3xl"><Skeleton className="h-16 w-2/3" /><Skeleton className="h-40 w-full" /></div>;
+}
 
 // ─── Navigation config ────────────────────────────────────────────────────────
 
@@ -86,11 +111,15 @@ export default function App() {
   const [bootstrapLoading, setBootstrapLoading] = useState(true);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [showMobileMore, setShowMobileMore] = useState(false);
+  const [screenLoadFailed, setScreenLoadFailed] = useState(false);
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--fj-paper").trim());
     writeStoredValue("tiger8_dark_theme", isDark);
+    // Light icons on the dark theme, dark icons on paper.
+    if (Capacitor.isNativePlatform()) void SystemBars.setStyle({ style: isDark ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => undefined);
   }, [isDark]);
 
   useEffect(() => {
@@ -126,7 +155,10 @@ export default function App() {
           setBootstrapError("לא ניתן היה לטעון את הנתונים. בדוק את החיבור ונסה לרענן.");
         }
       })
-      .finally(() => setBootstrapLoading(false));
+      .finally(() => {
+        setBootstrapLoading(false);
+        preloadScreens();
+      });
   }, []);
 
   const refreshBootstrapData = async () => {
@@ -146,6 +178,11 @@ export default function App() {
       setBootstrapError("לא ניתן היה לסנכרן את השינויים. נסה שוב כאשר החיבור יחזור.");
     }
   };
+
+  useEffect(() => {
+    if (!bootstrapData || !remindersSupported()) return;
+    void syncSupplementReminders(bootstrapData.supplements);
+  }, [bootstrapData?.supplements]);
 
   useEffect(() => {
     if (!bootstrapData || activeWorkoutPlan) return;
@@ -191,12 +228,26 @@ export default function App() {
     const to = SCREEN_ORDER.indexOf(s);
     const direction = from < 0 || to < 0 ? 0 : to > from ? -1 : 1;
     haptic("light");
-    runViewTransition(direction, () => {
+    const go = () => runViewTransition(direction, () => {
       setScreen(s);
       setShowMobileMore(false);
       window.scrollTo({ top: 0, behavior: "instant" });
     });
+    if (isLazyScreen(s) && !loadedScreens[s]) void loadScreen(s).then(go, go);
+    else go();
   };
+
+  // Covers a first render on a lazy screen (e.g. a failed preload); navigation normally loads it first.
+  useEffect(() => {
+    if (!isLazyScreen(screen) || loadedScreens[screen]) return;
+    loadScreen(screen).then(rerender, () => setScreenLoadFailed(true));
+  }, [screen]);
+
+  useAndroidBackButton(() => {
+    if (activeWorkoutPlan || screen === "dashboard") return false;
+    navigate("dashboard");
+    return true;
+  });
 
   const renderScreen = () => {
     if (activeWorkoutPlan) return <WorkoutScreen plan={activeWorkoutPlan} data={bootstrapData} onComplete={async () => {
@@ -204,17 +255,25 @@ export default function App() {
       setActiveWorkoutPlan(null);
       setScreen("history");
     }} />;
+    if (screen === "dashboard") {
+      return <DashboardScreen onStartPlan={startPlan} onLibrary={() => navigate("plans")} onHistory={() => navigate("history")} data={bootstrapData} loading={bootstrapLoading} />;
+    }
+    if (!isLazyScreen(screen)) return null;
+    const { plans: PlansScreen, history: HistoryScreen, records: RecordsScreen, bodyweight: BodyWeightScreen,
+      supplements: SupplementsScreen, profile: ProfileScreen, ai: AIScreen, food: FoodScreen } = loadedScreens;
+    if (!loadedScreens[screen]) {
+      if (!screenLoadFailed) return <ScreenPlaceholder />;
+      return <div className="p-6"><Card className="max-w-md p-5 space-y-3"><h1 className="text-lg font-semibold">המסך לא נטען</h1><p className="text-sm text-muted-foreground">ייתכן שהחיבור נותק או שיצאה גרסה חדשה.</p><Btn onClick={() => window.location.reload()}>רענן</Btn></Card></div>;
+    }
     switch (screen) {
-      case "dashboard": return <DashboardScreen onStartPlan={startPlan} onLibrary={() => navigate("plans")} onHistory={() => navigate("history")} data={bootstrapData} loading={bootstrapLoading} />;
-      case "plans": return <PlansScreen data={bootstrapData} onStartPlan={startPlan} onSaved={refreshBootstrapData} />;
-      case "history": return <HistoryScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
-      case "records": return <RecordsScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
-      case "bodyweight": return <BodyWeightScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
-      case "supplements": return <SupplementsScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
-      case "profile": return <ProfileScreen isDark={isDark} setIsDark={setIsDark} offlineMode={offlineMode} data={bootstrapData} onSaved={refreshBootstrapData} />;
-      case "ai": return <AIScreen />;
-      case "food": return <FoodScreen />;
-      default: return null;
+      case "plans": return PlansScreen && <PlansScreen data={bootstrapData} onStartPlan={startPlan} onSaved={refreshBootstrapData} />;
+      case "history": return HistoryScreen && <HistoryScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
+      case "records": return RecordsScreen && <RecordsScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
+      case "bodyweight": return BodyWeightScreen && <BodyWeightScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
+      case "supplements": return SupplementsScreen && <SupplementsScreen data={bootstrapData} onSaved={refreshBootstrapData} />;
+      case "profile": return ProfileScreen && <ProfileScreen isDark={isDark} setIsDark={setIsDark} offlineMode={offlineMode} data={bootstrapData} onSaved={refreshBootstrapData} />;
+      case "ai": return AIScreen && <AIScreen />;
+      case "food": return FoodScreen && <FoodScreen />;
     }
   };
 

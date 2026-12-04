@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Tiger8 — אין חיבור</title>
+<link rel="stylesheet" href="form-journal.css">
+<style>
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+    background: var(--fj-paper); color: var(--fj-ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; box-sizing: border-box; }
+  @media (prefers-color-scheme: dark) { :root:not(.light) { color-scheme: dark; --fj-paper: #181d26; --fj-ink: #f3f2ec; --fj-pencil: #b5bcc9; --fj-rule: #414957; --fj-blue: #a8baff; --fj-on-blue: #162149; } }
+  main { max-width: 22rem; text-align: start; }
+  .mark { font: italic 900 1.55rem/1 Arial, sans-serif; letter-spacing: -.09em; direction: ltr; display: inline-block; }
+  .mark span { color: var(--fj-blue); }
+  h1 { font-size: 1.6rem; margin: 1.5rem 0 .5rem; padding-bottom: .75rem; border-bottom: 2px solid var(--fj-ink); }
+  p { color: var(--fj-pencil); line-height: 1.6; margin: 0 0 1.5rem; }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 1.5rem; border: 0; border-radius: 999px; background: var(--fj-blue); color: var(--fj-on-blue); touch-action: manipulation; }
+</style>
+</head>
+<body>
+<main>
+  <span class="mark">TIGER<span>8</span></span>
+  <h1>אין חיבור לאינטרנט</h1>
+  <p>Tiger8 צריך חיבור כדי לטעון את היומן. אימון שהתחלת נשמר במכשיר וימשיך מאותה נקודה.</p>
+  <button type="button" onclick="location.replace('https://tiger8.vercel.app/')">נסה שוב</button>
+</main>
+<script>window.addEventListener('online', function () { location.replace('https://tiger8.vercel.app/'); });</script>
+</body>
+</html>

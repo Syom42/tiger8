@@ -22,4 +22,7 @@ export type WorkoutDraft = {
   exercises: WorkoutExercise[];
   elapsed: number;
   restTimer: number | null;
+  // Wall-clock anchors keep timers correct while the phone is locked. Older drafts lack them.
+  startedAt?: number;
+  restEndsAt?: number | null;
 };

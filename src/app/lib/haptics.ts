@@ -1,3 +1,5 @@
+import { Capacitor } from "@capacitor/core";
+
 type HapticKind = "light" | "medium" | "success" | "warning";
 
 const VIBRATION_MS: Record<HapticKind, number | number[]> = {
@@ -8,11 +10,6 @@ const VIBRATION_MS: Record<HapticKind, number | number[]> = {
 };
 
 let iosSwitch: HTMLInputElement | null = null;
-
-function isNativeApp() {
-  const capacitor = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  return Boolean(capacitor?.isNativePlatform?.());
-}
 
 // Safari has no navigator.vibrate, but toggling an <input switch> (Safari 17.4+) plays the system tap haptic.
 function supportsIosSwitchHaptic() {
@@ -42,7 +39,7 @@ async function nativeHaptic(kind: HapticKind) {
 /** Best-effort tactile feedback; silently does nothing where unsupported. */
 export function haptic(kind: HapticKind = "light") {
   try {
-    if (isNativeApp()) {
+    if (Capacitor.isNativePlatform()) {
       void nativeHaptic(kind).catch(() => navigator.vibrate?.(VIBRATION_MS[kind]));
     } else if (typeof navigator.vibrate === "function") {
       navigator.vibrate(VIBRATION_MS[kind]);
