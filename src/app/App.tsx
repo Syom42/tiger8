@@ -62,7 +62,9 @@ if (supportsViewTransitions) document.documentElement.classList.add("vt-supporte
 // direction: -1 moves forward (content enters from the left in RTL), 1 moves back, 0 cross-fades.
 function runViewTransition(direction: number, update: () => void) {
   const doc = document as ViewTransitionDocument;
-  if (!doc.startViewTransition || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  // WebKit crashes snapshotting while a modal sheet is open, and when entering the workout screen.
+  const modalOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+  if (!doc.startViewTransition || modalOpen || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     update();
     return;
   }
@@ -351,13 +353,10 @@ export default function App() {
           onClick={startWorkout}
           disabled={!bootstrapData}
           aria-label={scheduledPlan()?.exercises.length ? "התחל את אימון היום" : "בחירת תוכנית לאימון"}
-          className={cn(
-            "flex flex-col items-center gap-0.5 px-2 py-1.5 rounded min-w-[52px] transition-colors",
-            workoutActive ? "text-primary" : "text-muted-foreground"
-          )}
+          className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded min-w-[52px] transition-colors text-foreground font-semibold"
         >
-          <div className={cn("w-8 h-8 rounded-full flex items-center justify-center -mt-4 border-2 border-border", workoutActive ? "bg-primary text-primary-foreground border-primary" : "bg-card")}>
-            <Play className="w-4 h-4" />
+          <div className="w-10 h-10 rounded-full flex items-center justify-center -mt-5 bg-primary text-primary-foreground ring-4 ring-card shadow-md">
+            <Play className="w-4 h-4 fill-current" />
           </div>
           <span className="text-[10px] leading-none mt-1">{workoutActive ? "ממשיך" : "אימון"}</span>
         </button>

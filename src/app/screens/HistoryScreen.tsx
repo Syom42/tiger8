@@ -93,16 +93,16 @@ export function HistoryScreen({ data, onSaved }: { data: BootstrapData | null; o
                     <Dumbbell className="w-4 h-4 text-primary" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-semibold">{workout.name}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{formatWorkoutDate(workout.date)} · {workout.durationMinutes} דק׳ · {workout.setCount} סטים</p>
+                    <p className="font-semibold truncate">{workout.name}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5 truncate">{formatWorkoutDate(workout.date)} · {workout.durationMinutes} דק׳</p>
                   </div>
                   <div className="text-end flex-shrink-0">
-                    <p className="font-mono font-semibold text-sm">{workout.volume.toLocaleString("he-IL")} <span className="text-xs font-normal text-muted-foreground">ק״ג</span></p>
-                    <p className="text-xs text-muted-foreground">נפח</p>
+                    <p className="font-mono font-semibold text-sm tabular-nums">{workout.volume.toLocaleString("he-IL")} <span className="text-xs font-normal text-muted-foreground">ק״ג</span></p>
+                    <p className="text-xs text-muted-foreground">{workout.setCount} סטים</p>
                   </div>
                   <ChevronLeft className="w-4 h-4 shrink-0 text-muted-foreground" />
                   </button>
-                  <button type="button" onClick={() => void removeWorkout(workout.id, workout.name)} disabled={deletingId === workout.id} aria-label={`בטל אימון ${workout.name}`} className="w-8 h-8 rounded flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-50">
+                  <button type="button" onClick={() => void removeWorkout(workout.id, workout.name)} disabled={deletingId === workout.id} aria-label={`בטל אימון ${workout.name}`} className="w-11 h-11 shrink-0 rounded flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-50">
                     {deletingId === workout.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                   </button>
                 </div>

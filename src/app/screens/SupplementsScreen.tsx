@@ -135,7 +135,7 @@ export function SupplementsScreen({ data, onSaved }: { data: BootstrapData | nul
               <div className="w-1.5 h-10 rounded-full bg-primary flex-shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold">{s.name}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{s.dose ?? "ללא מינון"} · {s.time ?? "ללא שעה"}</p>
+                <p className="text-xs text-muted-foreground mt-0.5"><bdi>{s.dose ?? "ללא מינון"}</bdi> · <bdi>{s.time ?? "ללא שעה"}</bdi></p>
               </div>
               <div className="flex items-center gap-2.5 flex-shrink-0">
                 <Badge variant={s.enabled ? "green" : "muted"}>{s.enabled ? "פעיל" : "כבוי"}</Badge>

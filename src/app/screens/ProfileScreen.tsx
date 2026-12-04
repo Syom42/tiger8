@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { User, Edit3, Sun, Moon, Settings, Bell, Scale, WifiOff, Check, X, Loader2 } from "lucide-react";
+import { User, Edit3, Sun, Moon, Settings, Bell, Scale, Wifi, WifiOff, Check, X, Loader2 } from "lucide-react";
 import { cn, Card, Btn, Badge, Toggle, Dialog, JournalTitle } from "../components/ui";
 import { type BootstrapData } from "../../lib/api";
 import { ProfileApiError, saveProfile } from "../../features/profile/api";
@@ -138,7 +138,7 @@ export function ProfileScreen({
           {
             label: "מצב חיבור",
             desc: offlineMode ? "מוצגים נתונים שמורים לקריאה בלבד" : "מחובר ומסונכרן",
-            icon: WifiOff,
+            icon: offlineMode ? WifiOff : Wifi,
             action: <Badge variant={offlineMode ? "muted" : "green"}>{offlineMode ? "לא מקוון" : "מחובר"}</Badge>,
           },
         ].map((item, i) => (

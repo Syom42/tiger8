@@ -313,7 +313,7 @@ function ExercisePicker({
         )}
         {sections.map(section => (
           <div key={section.muscle} className="space-y-1.5">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-1">
+            <p className="text-[10px] font-semibold text-muted-foreground px-1">
               {muscleLabel(section.muscle)} · {section.items.length}
             </p>
             {section.items.map(item => {
@@ -518,7 +518,7 @@ export function PlanEditorDialog({
             ) : (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">תרגילים ({items.length})</p>
+                  <p className="text-xs font-semibold text-muted-foreground">תרגילים ({items.length})</p>
                   <Btn variant="outline" size="xs" onClick={() => setPicking(true)}>
                     <Plus className="w-3 h-3" />
                     הוסף תרגיל

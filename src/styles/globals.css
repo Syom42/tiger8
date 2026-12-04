@@ -218,6 +218,11 @@ body {
 		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
 	}
 
+	/* A lone third item in a collapsed 3-column grid spans the row instead of leaving a hole. */
+	.grid-cols-3 > :last-child:nth-child(odd) {
+		grid-column: 1 / -1;
+	}
+
 	.text-2xl {
 		font-size: 1.375rem !important;
 	}

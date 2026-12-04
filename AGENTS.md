@@ -36,7 +36,7 @@ Vendored skills live in `.github/skills/` with their upstream license files. To 
 
 Skills give general advice; this file's rules take precedence. In particular:
 
-- The app uses CSS and the native View Transitions API, not React's experimental `<ViewTransition>`. Do not start a view transition into the workout screen; WebKit crashes when it snapshots that screen's container-query layout.
+- The app uses CSS and the native View Transitions API, not React's experimental `<ViewTransition>`. Do not start a view transition into the workout screen or while a modal dialog is open; WebKit crashes when snapshotting either state.
 - Capacitor packages must stay on one major version (currently 8). Only Android is a native platform; an iOS platform needs macOS and Xcode.
 - Browser-testing skills should use `npm run dev:web` with mocked `/api/*` responses, never Production data.
 

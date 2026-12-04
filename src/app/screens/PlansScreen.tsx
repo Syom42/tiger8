@@ -260,7 +260,7 @@ export function PlansScreen({ data, onSaved, onStartPlan }: { data: BootstrapDat
                   ) : (
                     <>
                       <Dumbbell className="w-3 h-3 text-primary" />
-                      <span className="text-[9px] text-primary font-semibold leading-tight">{scheduledPlan.name}</span>
+                      <span className="w-full px-0.5 text-[9px] text-primary font-semibold leading-tight line-clamp-2 break-words">{scheduledPlan.name}</span>
                     </>
                   )}
                 </button>
