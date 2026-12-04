@@ -1,7 +1,8 @@
 .journal-mark { display:inline-block; text-align:start; color:var(--foreground); font:italic 900 1.55rem/.95 Arial,sans-serif; letter-spacing:-.09em; }
 .journal-mark span { color:var(--primary); }
 .journal-mark small { display:block; margin-top:.35rem; font:700 .55rem/1.1 monospace; letter-spacing:.15em; }
-.journal-main > :is(.max-w-2xl,.max-w-3xl,.max-w-4xl) { margin-inline:auto; }
+.journal-main > :is(.max-w-2xl,.max-w-3xl,.max-w-4xl),
+.journal-screen > :is(.max-w-2xl,.max-w-3xl,.max-w-4xl) { margin-inline:auto; }
 .journal-sidebar { border-inline-start:0; border-inline-end:1px solid var(--border); }
 .journal-sidebar nav button { border-inline-start:3px solid transparent; min-height:44px; }
 .journal-sidebar nav button[aria-current="page"] { border-inline-start-color:var(--primary); background:var(--secondary); }
@@ -27,4 +28,4 @@
 .journal-margin-note { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; padding:.45rem .75rem; margin-block:.65rem; border-inline-start:2px solid var(--primary); background:var(--secondary); font-size:.8rem; }
 .journal-margin-note span { color:var(--muted-foreground); }
 .workout-set-row { border-bottom:1px solid var(--border); padding-block:.2rem; }
-@media(min-width:768px) { .journal-main > :is(.max-w-2xl,.max-w-3xl,.max-w-4xl) { padding-top:2rem; } }
+@media(min-width:768px) { .journal-main > :is(.max-w-2xl,.max-w-3xl,.max-w-4xl), .journal-screen > :is(.max-w-2xl,.max-w-3xl,.max-w-4xl) { padding-top:2rem; } }

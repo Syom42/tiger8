@@ -176,7 +176,7 @@ export function PlansScreen({ data, onSaved, onStartPlan }: { data: BootstrapDat
           aria-label="חיפוש תוכניות"
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="חפש לפי שם, סוג, רמה..."
+          placeholder="חפש לפי שם, סוג, רמה…"
           className="w-full h-9 bg-input-background border border-border rounded pr-9 pl-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
         />
       </div>
@@ -193,7 +193,7 @@ export function PlansScreen({ data, onSaved, onStartPlan }: { data: BootstrapDat
           {filtered.map(plan => (
             <Card
               key={plan.id}
-              className={cn("p-4 hover:border-primary/40 transition-all", active === plan.id && "ring-2 ring-primary/40 border-primary/40")}
+              className={cn("p-4 hover:border-primary/40 transition-[border-color,box-shadow]", active === plan.id && "ring-2 ring-primary/40 border-primary/40")}
               onClick={() => setActive(plan.id)}
             >
               <div className="flex items-start justify-between mb-2">
@@ -353,7 +353,7 @@ export function PlansScreen({ data, onSaved, onStartPlan }: { data: BootstrapDat
         </Dialog>
       )}
       {recentlyDeleted && (
-        <div role="status" className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-card border border-border shadow-xl rounded-lg px-4 py-3 max-w-[calc(100vw-2rem)]">
+        <div role="status" className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-card border border-border shadow-xl rounded-lg px-4 py-3 max-w-[calc(100vw-2rem)]">
           <span className="text-sm">התוכנית נמחקה</span>
           <Btn variant="outline" size="xs" onClick={() => void undoDeletePlan()} disabled={saving}>
             {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Undo2 className="w-3 h-3" />}

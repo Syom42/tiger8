@@ -1,4 +1,5 @@
 import { useState, useEffect, type ElementType } from "react";
+import { flushSync } from "react-dom";
 import {
   LayoutDashboard, Dumbbell, CalendarDays, Clock, Trophy,
   Scale, Pill, User, Bot, Play, Sun, Moon, X, WifiOff, Activity,
@@ -7,6 +8,7 @@ import {
 import { ApiError, getBootstrapData, type BootstrapData, type Plan } from "../lib/api";
 import { cn, Btn, Badge, Dialog, JournalMark, ScreenErrorBoundary } from "./components/ui";
 import { readStoredValue, writeStoredValue, clearStoredValue, BOOTSTRAP_CACHE_KEY, WORKOUT_DRAFT_KEY } from "./lib/storage";
+import { haptic } from "./lib/haptics";
 import type { Screen, WorkoutDraft } from "./lib/types";
 
 import { DashboardScreen } from "./screens/DashboardScreen";
@@ -48,6 +50,28 @@ const MOBILE_MORE_NAV: { id: Screen; label: string; icon: ElementType }[] = [
   { id: "ai", label: "מאמן AI", icon: Bot },
   { id: "profile", label: "פרופיל", icon: User },
 ];
+
+const SCREEN_ORDER: Screen[] = [...MOBILE_NAV, ...MOBILE_MORE_NAV].map(item => item.id);
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void> };
+};
+const supportsViewTransitions = typeof document !== "undefined" && "startViewTransition" in document;
+if (supportsViewTransitions) document.documentElement.classList.add("vt-supported");
+
+// direction: -1 moves forward (content enters from the left in RTL), 1 moves back, 0 cross-fades.
+function runViewTransition(direction: number, update: () => void) {
+  const doc = document as ViewTransitionDocument;
+  if (!doc.startViewTransition || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    update();
+    return;
+  }
+  document.documentElement.style.setProperty("--vt-dir", String(direction));
+  const transition = doc.startViewTransition(() => flushSync(update));
+  // A skipped animation still applies the update; it only rejects these promises.
+  transition.ready.catch(() => undefined);
+  transition.finished.catch(() => undefined);
+}
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 
@@ -141,8 +165,11 @@ export default function App() {
   };
   const startPlan = (plan: Plan) => {
     if (activeWorkoutPlan || !plan.exercises.length) return;
+    haptic("medium");
+    // No view transition here: WebKit crashes snapshotting the workout's container-query layout.
     setActiveWorkoutPlan(plan);
     setScreen("workout");
+    window.scrollTo({ top: 0, behavior: "instant" });
   };
 
   const startWorkout = () => {
@@ -153,8 +180,20 @@ export default function App() {
 
   const navigate = (s: Screen) => {
     if (activeWorkoutPlan) return;
-    setScreen(s);
-    setShowMobileMore(false);
+    if (s === screen) {
+      setShowMobileMore(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    const from = SCREEN_ORDER.indexOf(screen);
+    const to = SCREEN_ORDER.indexOf(s);
+    const direction = from < 0 || to < 0 ? 0 : to > from ? -1 : 1;
+    haptic("light");
+    runViewTransition(direction, () => {
+      setScreen(s);
+      setShowMobileMore(false);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
   };
 
   const renderScreen = () => {
@@ -178,9 +217,9 @@ export default function App() {
   };
 
   return (
-    <div dir="rtl" className="flex min-h-screen bg-background text-foreground overflow-hidden" style={{ fontFamily: "'Heebo', sans-serif" }}>
+    <div dir="rtl" className="flex min-h-dvh bg-background text-foreground" style={{ fontFamily: "'Heebo', sans-serif" }}>
       {/* Desktop sidebar — right side in RTL */}
-      <aside className="journal-sidebar hidden md:flex flex-col w-48 lg:w-56 min-h-screen bg-card border-l border-border flex-shrink-0">
+      <aside className="journal-sidebar hidden md:flex flex-col w-48 lg:w-56 sticky top-0 h-dvh bg-card border-l border-border flex-shrink-0">
         <div className="px-4 py-5 border-b border-border">
           <JournalMark />
         </div>
@@ -240,8 +279,9 @@ export default function App() {
       </aside>
 
       {/* Main content */}
-      <main className="journal-main flex-1 min-w-0 overflow-y-auto overflow-x-hidden min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0 w-full max-w-full">
-        <header className="md:hidden sticky top-0 z-40 bg-card/95 backdrop-blur border-b border-border px-4 py-3 flex items-center justify-between">
+      {/* The document is the scroller: nested full-height scroll boxes stutter on mobile. */}
+      <main className="journal-main flex-1 min-w-0 overflow-x-clip pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0 w-full max-w-full">
+        <header className="journal-appbar md:hidden sticky top-0 z-40 bg-card border-b border-border px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between">
           <JournalMark />
           <div className="flex items-center gap-2">
             {workoutActive && (
@@ -270,11 +310,15 @@ export default function App() {
             }}>{bootstrapLoading ? "טוען…" : "נסה שוב"}</Btn>
           </div>
         )}
-        <ScreenErrorBoundary>{bootstrapData || !bootstrapError ? renderScreen() : null}</ScreenErrorBoundary>
+        <ScreenErrorBoundary>
+          <div key={activeWorkoutPlan ? "workout" : screen} className={cn("journal-screen", activeWorkoutPlan && "journal-screen-fade")}>
+            {bootstrapData || !bootstrapError ? renderScreen() : null}
+          </div>
+        </ScreenErrorBoundary>
       </main>
 
       {/* Mobile bottom nav */}
-      {!workoutActive && <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur border-t border-border flex items-center justify-around px-1 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {!workoutActive && <nav className="journal-tabbar md:hidden fixed bottom-0 inset-x-0 z-40 bg-card border-t border-border flex items-center justify-around px-1 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {MOBILE_NAV.map(item => {
           const active = !workoutActive && screen === item.id;
           return (

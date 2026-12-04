@@ -23,6 +23,23 @@ Use Node.js 22 LTS and `npm`. Run only the checks relevant to the change:
 
 Keep secrets server-side. `VITE_` variables are public client configuration. Do not commit `.env.local`, reuse Production credentials for demos, or run database setup merely to test a UI change.
 
+## Agent skills
+
+Vendored skills live in `.github/skills/` with their upstream license files. To update one, replace its whole folder from upstream and keep the folder name equal to the `name:` in its `SKILL.md`.
+
+| Skills | Source (commit) | License |
+| --- | --- | --- |
+| `anti-ui-slop`, `premium-frontend-ui`, `webapp-testing`, `playwright-generate-test`, `playwright-explore-website` | [github/awesome-copilot](https://github.com/github/awesome-copilot) (`43a1165`) | MIT (`anti-ui-slop`: its own LICENSE) |
+| `frontend-design` | [anthropics/skills](https://github.com/anthropics/skills) (`6e83444`) | Apache-2.0 |
+| `vercel-react-view-transitions`, `vercel-react-best-practices` | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) (`5a37a63`) | MIT (declared in `SKILL.md`) |
+| `capacitor-*` (react, plugins, platforms, app-upgrades, expert, app-development) | [capawesome-team/skills](https://github.com/capawesome-team/skills) (`e2b659c`) | MIT |
+
+Skills give general advice; this file's rules take precedence. In particular:
+
+- The app uses CSS and the native View Transitions API, not React's experimental `<ViewTransition>`. Do not start a view transition into the workout screen; WebKit crashes when it snapshots that screen's container-query layout.
+- Capacitor packages must stay on one major version (currently 8). Only Android is a native platform; an iOS platform needs macOS and Xcode.
+- Browser-testing skills should use `npm run dev:web` with mocked `/api/*` responses, never Production data.
+
 ## Food journal development
 
 - Run `npm run test:food` for food journal changes. `npm run catalog:import` validates the official Israeli resources without opening a database connection.

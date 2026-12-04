@@ -82,7 +82,7 @@ export function AIScreen() {
           <div className="flex justify-end">
             <div className="bg-primary/15 text-primary rounded-lg px-4 py-2.5 text-sm flex items-center gap-1.5">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              מעבד...
+              מעבד…
             </div>
           </div>
         )}
@@ -125,7 +125,7 @@ export function AIScreen() {
                 void send();
               }
             }}
-            placeholder="שאל על אימון, תזונה, התאוששות..."
+            placeholder="שאל על אימון, תזונה, התאוששות…"
             className="min-w-0 flex-1 h-11 bg-input-background border border-border rounded px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <Btn variant="primary" size="lg" aria-label="שלח הודעה" onClick={() => void send()} disabled={!input.trim() || typing}>

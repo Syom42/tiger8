@@ -5,6 +5,7 @@ import { type BootstrapData, type Plan } from "../../lib/api";
 import { saveWorkout, WorkoutApiError } from "../../features/workouts/api";
 import { type WorkoutExercise, type WorkoutDraft, type WorkoutSet } from "../lib/types";
 import { readStoredValue, writeStoredValue, clearStoredValue, WORKOUT_DRAFT_KEY } from "../lib/storage";
+import { haptic } from "../lib/haptics";
 
 // Shared column template so the header labels always line up with the cells.
 const SET_GRID = "workout-set-grid";
@@ -121,7 +122,13 @@ export function WorkoutScreen({
   }, [elapsed, exercises, plan.id, restTimer]);
 
   useEffect(() => {
-    if (restTimer === null || restTimer <= 0) { if (restTimer === 0) setRestTimer(null); return; }
+    if (restTimer === null || restTimer <= 0) {
+      if (restTimer === 0) {
+        haptic("warning");
+        setRestTimer(null);
+      }
+      return;
+    }
     const t = setTimeout(() => setRestTimer(s => (s ?? 1) - 1), 1000);
     return () => clearTimeout(t);
   }, [restTimer]);
@@ -136,6 +143,8 @@ export function WorkoutScreen({
         .every(exercise => exercise === selectedExercise || exercise.sets[si]?.done)
       : true;
     const shouldStartRest = Boolean(selectedSet && !selectedSet.done && supersetComplete);
+    const isNewPr = Boolean(selectedSet && !selectedSet.done && selectedExercise.pr > 0 && selectedSet.weight > selectedExercise.pr);
+    if (selectedSet) haptic(isNewPr ? "success" : selectedSet.done ? "light" : "medium");
     setExercises(prev => prev.map((ex, i) => {
       if (i !== ei) return ex;
       const sets = ex.sets.map((s, j) => {
@@ -210,6 +219,7 @@ export function WorkoutScreen({
       });
       submitted.current = true;
       clearStoredValue(WORKOUT_DRAFT_KEY);
+      haptic("success");
       await onComplete();
     } catch (error) {
       setSaveError(error instanceof WorkoutApiError
@@ -224,7 +234,7 @@ export function WorkoutScreen({
     <div className="p-4 sm:p-6 space-y-3 sm:space-y-4 max-w-3xl relative">
       {/* PR toast */}
       {prExercise && (
-        <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-card border border-border text-[var(--gold)] px-4 py-2.5 rounded-lg font-semibold text-sm shadow-xl">
+        <div role="status" className="fixed top-[calc(env(safe-area-inset-top)+1rem)] left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-card border border-border text-[var(--gold)] px-4 py-2.5 rounded-lg font-semibold text-sm shadow-xl">
           <Trophy className="w-4 h-4" />
           שיא אישי חדש — {prExercise}!
         </div>
@@ -390,7 +400,7 @@ export function WorkoutScreen({
                       aria-label={`${set.done ? "בטל סימון" : "סמן"} סט ${si + 1} עבור ${ex.name}`}
                       aria-pressed={set.done}
                       className={cn(
-                        "workout-complete min-h-11 rounded flex gap-1 items-center justify-center transition-all active:scale-95",
+                        "workout-complete min-h-11 rounded flex gap-1 items-center justify-center transition-[transform,background-color,color,border-color] active:scale-95",
                         set.done ? "bg-primary text-primary-foreground" : "border border-border text-muted-foreground hover:border-primary hover:text-primary",
                       )}
                       onClick={() => toggleSet(ei, si)}
@@ -406,7 +416,7 @@ export function WorkoutScreen({
         );
       })}
 
-      <div className="fixed bottom-0 inset-x-0 z-40 bg-card border-t border-border px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:static md:p-0 md:border-0 md:bg-transparent">
+      <div className="journal-actionbar fixed bottom-0 inset-x-0 z-40 bg-card border-t border-border px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:static md:p-0 md:border-0 md:bg-transparent">
       {saveError && !showExit && <p role="alert" className="text-center text-sm text-destructive mb-1">{saveError}</p>}
       <Btn variant="primary" size="lg" fullWidth onClick={() => void finishWorkout()} disabled={saving}>
         {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}

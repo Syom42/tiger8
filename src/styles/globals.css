@@ -8,12 +8,184 @@ html {
 	min-height: 100dvh;
 	background: var(--background);
 	-webkit-tap-highlight-color: transparent;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+	/* Keeps headings clear of the sticky mobile app bar when focusing or jumping. */
+	scroll-padding-top: 4.5rem;
+}
+
+/* Phones use overlay scrollbars; hide the classic gutter on narrow screens and theme it elsewhere. */
+html {
+	scrollbar-width: thin;
+	scrollbar-color: var(--border) transparent;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+	html {
+		scrollbar-width: none;
+	}
+
+	html::-webkit-scrollbar {
+		display: none;
+	}
 }
 
 body {
 	min-height: 100dvh;
 	margin: 0;
-	overscroll-behavior-y: none;
+	/* Keep the native edge glow/bounce, but stop accidental pull-to-refresh. */
+	overscroll-behavior-y: contain;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+/* Nested scroll areas should not drag the page when they reach their edge. */
+.overflow-y-auto,
+.overflow-x-auto {
+	overscroll-behavior: contain;
+}
+
+/* Removes the double-tap zoom delay so taps respond immediately. */
+:is(button, a, [role="button"], [role="switch"], label, summary, input, select, textarea) {
+	touch-action: manipulation;
+}
+
+/* Fixed/sticky bars get their own compositor layer so they do not repaint while scrolling. */
+.journal-appbar,
+.journal-tabbar {
+	transform: translateZ(0);
+	backface-visibility: hidden;
+}
+
+/* While the keyboard is up, bottom bars would float above it; tuck them away. */
+:root.keyboard-open :is(.journal-tabbar, .journal-actionbar) {
+	display: none;
+}
+
+/* Bottom sheets rise with the keyboard instead of being covered by it. */
+.journal-sheet-backdrop {
+	bottom: var(--keyboard-inset, 0px);
+}
+
+/* Default sheet sizing; per-dialog Tailwind utilities may override it. */
+@layer components {
+	.journal-sheet {
+		max-height: calc(100dvh - var(--keyboard-inset, 0px) - env(safe-area-inset-top) - 1rem);
+		overflow-y: auto;
+	}
+}
+
+/* No iOS long-press callout (copy/share) on controls and icons. */
+:is(button, [role="button"], [role="switch"], nav, img, svg) {
+	-webkit-touch-callout: none;
+}
+
+.journal-appbar {
+	box-shadow: 0 1px 0 color-mix(in srgb, var(--foreground) 4%, transparent);
+	/* Landscape iPhones put the notch on a side edge. */
+	padding-inline: max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-left));
+}
+
+.journal-tabbar {
+	box-shadow: 0 -6px 18px -12px color-mix(in srgb, var(--foreground) 35%, transparent);
+	padding-inline: max(0.25rem, env(safe-area-inset-right)) max(0.25rem, env(safe-area-inset-left));
+}
+
+.journal-sidebar {
+	padding-top: env(safe-area-inset-top);
+}
+
+@media (max-width: 767px) {
+	.journal-screen {
+		padding-inline: env(safe-area-inset-right) env(safe-area-inset-left);
+	}
+}
+
+/* Desktop trackpads should not rubber-band the app shell; touch devices keep native overscroll. */
+@media (pointer: fine) {
+	html {
+		overscroll-behavior: none;
+	}
+}
+
+.journal-tabbar > button {
+	position: relative;
+}
+
+.journal-tabbar > button[aria-current="page"]::before {
+	content: "";
+	position: absolute;
+	top: -0.5rem;
+	inset-inline: 30%;
+	height: 3px;
+	border-radius: 0 0 3px 3px;
+	background: var(--primary);
+}
+
+.journal-tabbar > button[aria-current="page"] svg {
+	transform: translateY(-1px) scale(1.08);
+}
+
+.journal-tabbar svg {
+	transition: transform 180ms cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Press feedback uses transform only, so it never triggers layout. */
+@media (hover: none) {
+	button:not(:disabled):active,
+	[role="button"]:active {
+		transform: scale(0.97);
+		transition: transform 80ms ease-out;
+	}
+}
+
+.journal-screen {
+	animation: journal-screen-in 180ms ease-out;
+}
+
+/* With View Transitions the browser animates the swap, so skip the CSS fade. */
+:root.vt-supported .journal-screen:not(.journal-screen-fade) {
+	animation: none;
+}
+
+/* Bars stay still while only the screen content transitions. */
+.journal-appbar { view-transition-name: appbar; }
+.journal-tabbar { view-transition-name: tabbar; }
+.journal-sidebar { view-transition-name: sidebar; }
+
+::view-transition-old(root) {
+	animation: 140ms ease-in both vt-out;
+}
+
+::view-transition-new(root) {
+	animation: 240ms cubic-bezier(.2, .8, .2, 1) both vt-in;
+}
+
+@keyframes vt-out {
+	to { opacity: 0; transform: translateX(calc(var(--vt-dir, 0) * -24px)); }
+}
+
+@keyframes vt-in {
+	from { opacity: 0; transform: translateX(calc(var(--vt-dir, 0) * 32px)); }
+}
+
+@keyframes journal-screen-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+.journal-sheet-backdrop {
+	animation: journal-screen-in 160ms ease-out;
+}
+
+.journal-sheet {
+	animation: journal-sheet-in 240ms cubic-bezier(.2, .8, .2, 1);
+	overscroll-behavior: contain;
+}
+
+@keyframes journal-sheet-in {
+	from { transform: translateY(24px); opacity: .6; }
+	to { transform: translateY(0); opacity: 1; }
 }
 
 /* Prevent iOS zoom on input focus */
@@ -29,7 +201,8 @@ body {
 		max-width: 100% !important;
 	}
 
-	main > div:not([role="status"]) {
+	main > div:not([role="status"]):not(.journal-screen),
+	.journal-screen > div:not([role="status"]) {
 		padding: 1rem !important;
 	}
 

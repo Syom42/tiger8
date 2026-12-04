@@ -121,7 +121,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
       onClick={() => onChange(!value)}
       className={cn("relative w-10 h-6 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring", value ? "bg-primary" : "bg-muted")}
     >
-      <span className={cn("absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-sm", value ? "right-1" : "right-5")} />
+      <span className={cn("absolute top-1 right-1 w-4 h-4 rounded-full bg-white transition-transform duration-200 shadow-sm", value ? "translate-x-0" : "-translate-x-4")} />
     </button>
   );
 }
@@ -153,7 +153,12 @@ export function Dialog({
     };
     window.addEventListener("keydown", onKeyDown);
     dialogRef.current?.focus({ preventScroll: true });
+    // The page scrolls on the document, so lock it while a sheet is open.
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = "hidden";
     return () => {
+      root.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
@@ -172,8 +177,8 @@ export function Dialog({
   };
 
   return (
-    <div onClick={event => { if (dismissOnBackdrop && event.target === event.currentTarget) onClose(); }} className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 pb-[env(safe-area-inset-bottom)] sm:p-4 sm:pb-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelId} tabIndex={-1} onKeyDown={trapFocus} className={cn("w-full bg-card border border-border rounded-t-2xl sm:rounded-lg", className)}>
+    <div onClick={event => { if (dismissOnBackdrop && event.target === event.currentTarget) onClose(); }} className="journal-sheet-backdrop fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 pb-[env(safe-area-inset-bottom)] sm:p-4 sm:pb-4 overscroll-contain">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelId} tabIndex={-1} onKeyDown={trapFocus} className={cn("journal-sheet w-full bg-card border border-border rounded-t-2xl sm:rounded-lg shadow-2xl", className)}>
         {children}
       </div>
     </div>
